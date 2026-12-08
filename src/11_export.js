@@ -83,11 +83,19 @@ J.pickAudioCodec = async (sr, chn) => {
   return null;
 };
 
-async function resample(buffer, sr, duration, offset = 0) {
+async function resample(buffer, sr, duration, offset = 0, fadeOut = 0) {
   const chn = Math.min(2, buffer.numberOfChannels);
   const len = Math.ceil(duration * sr);
   const oc = new OfflineAudioContext(chn, len, sr);
-  const src = oc.createBufferSource(); src.buffer = buffer; src.connect(oc.destination); src.start(0, Math.max(0, offset));
+  const src = oc.createBufferSource(); src.buffer = buffer;
+  if (fadeOut > 0) {
+    const g = oc.createGain(), f0 = Math.max(0, duration - fadeOut);
+    g.gain.setValueAtTime(1, 0);
+    g.gain.setValueAtTime(1, f0);
+    g.gain.linearRampToValueAtTime(0, Math.max(f0 + 0.005, duration));
+    src.connect(g); g.connect(oc.destination);
+  } else src.connect(oc.destination);
+  src.start(0, Math.max(0, offset));
   return oc.startRendering();
 }
 /* part of the song to export: range = { t0, t1 } in seconds (選んだ行だけ), default the whole plan */
@@ -218,7 +226,7 @@ async function encodeMP4({ plan, project, audio, onProgress, signal, range, file
       if (signal && signal.aborted) { closeEnc(); throw new Error('キャンセルしました'); }
       if (err) throw err;
       if (venc.state === 'closed') throw new Error('エンコーダーが停止しました');
-      R.frame(ctx, plan, span.t0 + i / fps, { scale });
+      R.frame(ctx, plan, span.t0 + i / fps, { scale, fadeEnd: span.t0 + span.dur });
       const vf = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
       try { venc.encode(vf, { keyFrame: i % (fps * 2) === 0 }); } finally { vf.close(); }
       let spins = 0;
@@ -236,7 +244,7 @@ async function encodeMP4({ plan, project, audio, onProgress, signal, range, file
   if (outFrames < total * 0.98) throw new Error(`動画のフレームが足りません（${outFrames}/${total}）`);
   if (ac) {
     onProgress && onProgress(0.99, '音声をエンコード中');
-    const rs = await resample(audio.buffer, ac.sr, span.dur, span.t0);
+    const rs = await resample(audio.buffer, ac.sr, span.dur, span.t0, (plan.fadeOut && plan.fadeOut.audio) || 0);
     const chn = rs.numberOfChannels;
     let aChunks = 0, aEnd = 0, aErr = null;
     const aenc = new AudioEncoder({ output: (chunk, meta) => { aChunks++; aEnd = Math.max(aEnd, chunk.timestamp + (chunk.duration || 0)); muxer.addAudioChunk(chunk, meta); }, error: e => { aErr = e; } });
@@ -315,7 +323,7 @@ J.exportPNGZip = async ({ plan, project, transparent, layers, onProgress, signal
     if (signal && signal.aborted) throw new Error('キャンセルしました');
     const name = `jizura_${String(i).padStart(5, '0')}.png`;
     for (const layer of layers ? ['back', 'front'] : [null]) {
-      R.frame(ctx, plan, span.t0 + i / fps, { scale, transparent: transparent || !!layers, layer });
+      R.frame(ctx, plan, span.t0 + i / fps, { scale, transparent: transparent || !!layers, layer, fadeEnd: span.t0 + span.dur });
       const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
       zip.add((layer ? layer + '/' : '') + name, new Uint8Array(await blob.arrayBuffer()));
     }

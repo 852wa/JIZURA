@@ -200,12 +200,28 @@ function jzBuildStart(plan, opt) {
             jzEffect(km, 'ADBE Tint', 'JZ Key Mono');
             if (KEY === 'green') { var kg = comp.layers.addSolid([0, 1, 0], 'JZ Key Green', W, H, 1, D); kg.blendingMode = BlendingMode.SCREEN; }
         }
+        var fv = plan.fadeOut && plan.fadeOut.video > 0 ? Math.min(D, plan.fadeOut.video) : 0;
+        if (fv > 0.01) {
+            var fo = comp.layers.addSolid(KEY === 'green' ? [0, 1, 0] : [0, 0, 0], 'JZ Fade Out', W, H, 1, D);
+            fo.inPoint = Math.max(0, D - fv); fo.outPoint = D;
+            var fop = jzXf(fo, 'ADBE Opacity');
+            fop.setValueAtTime(Math.max(0, D - fv), 0); fop.setValueAtTime(D, 100);
+        }
 
         // no hidden leftovers anywhere in what was built (track mattes stay: After Effects keeps a matte's own video off)
         try { jzTidyTree(comp); } catch (et) { jzWarn('tidy: ' + et.toString()); }
 
         // audio layer (optional)
-        if (opt.audioItem) { try { var au = comp.layers.add(opt.audioItem); au.startTime = opt.audioStart || 0; au.moveToEnd(); } catch (e8) { jzWarn('audio: ' + e8.toString()); } }
+        if (opt.audioItem) {
+            try {
+                var au = comp.layers.add(opt.audioItem); au.startTime = opt.audioStart || 0; au.moveToEnd();
+                var fa = plan.fadeOut && plan.fadeOut.audio > 0 ? Math.min(D, plan.fadeOut.audio) : 0;
+                if (fa > 0.01) {
+                    var alv = au.property('ADBE Audio Group') && au.property('ADBE Audio Group').property('ADBE Audio Levels');
+                    if (alv) { alv.setValueAtTime(Math.max(0, D - fa), [0, 0]); alv.setValueAtTime(D, [-48, -48]); }
+                }
+            } catch (e8) { jzWarn('audio: ' + e8.toString()); }
+        }
         comp.openInViewer();
     }
     var job = { comp: comp, total: cuts.length, done: 0, events: evs.length, eventsDone: 0, phase: 'cuts', cancelled: false, finished: false };
