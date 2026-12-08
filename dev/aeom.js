@@ -312,7 +312,7 @@ class Prop {
     if (this.kind !== 'prop') throw new Error(`cannot setValue on group ${this.matchName}`);
     const r = this._range();
     if (r && typeof v === 'number' && (v < r[0] - 1e-9 || v > r[1] + 1e-9)) throw new Error(`After Effects error: value ${v} out of range ${r[0]}..${r[1]} for ${this.parentProperty.matchName} #${this._effectParam} (${this.name})`);
-    this._v = this._check(v); if (this.keys.length) this.problem(`setValue on keyframed ${this.name}`);
+    this._v = this._check(v); this._set = true; if (this.keys.length) this.problem(`setValue on keyframed ${this.name}`);
   }
   get value() {
     if (this.kind !== 'prop') return undefined;
@@ -322,7 +322,7 @@ class Prop {
   }
   valueAtTime(t) { return this.env.staticValueAt ? this.env.staticValueAt(this, t) : this.value; }
   setValueAtTime(t, v) {
-    v = this._check(v);
+    v = this._check(v); this._set = true;
     const i = this.keys.findIndex(k => Math.abs(k.t - t) < 1e-6);
     const k = { t, v, inI: 'linear', outI: 'linear' };
     if (i >= 0) this.keys[i] = k; else { this.keys.push(k); this.keys.sort((a, b) => a.t - b.t); }
@@ -346,7 +346,7 @@ class Prop {
       const m = /\((\d+):(\d+)\)/.exec(err), ln = m ? s.split('\n')[+m[1] - 1] || '' : '', col = m ? +m[2] : 0;
       this.env.stats.exprErrors.push(`${this.name}: ${err}\n    …${ln.slice(Math.max(0, col - 120), col)}⟦${ln.slice(col, col + 60)}⟧`);
     }
-    this._expr = s;
+    this._expr = s; this._set = true;
   }
   get expression() { return this._expr; }
   get expressionError() { return ''; }
@@ -364,7 +364,7 @@ function checkSyntax(s) {
 }
 function cloneProp(src, parent) {
   const c = new Prop(src.matchName, parent, src.env, src.kind);
-  c.name = src.name; c._v = deep(src._v); c._expr = src._expr; c.expressionEnabled = src.expressionEnabled; c.enabled = src.enabled;
+  c.name = src.name; c._v = deep(src._v); c._expr = src._expr; c._set = src._set; c.expressionEnabled = src.expressionEnabled; c.enabled = src.enabled;
   c.keys = src.keys.map(k => Object.assign({}, k, { v: deep(k.v) }));
   c._isEffect = src._isEffect; c._effectParam = src._effectParam; c.maskMode = src.maskMode; c.inverted = src.inverted;
   c.children = src.children.map(ch => cloneProp(ch, c));
@@ -559,5 +559,28 @@ function makeEnv(opts) {
   env.ctx = ctx; env.app = app;
   return env;
 }
-return { makeEnv, EFFECTS, DEFAULTS, GROUPS, INDEXED, Shape, TextDocument, Layer, Comp, Prop, BlendingMode, TrackMatteType, KeyframeInterpolationType, ParagraphJustification, MaskMode };
+// In real After Effects, ADBE Geometry2 Skew Axis 0° is vertical shear (y' = y + tan(skew)*x) and 90° is horizontal shear
+// (x' = x - tan(skew)*y), 90° rotated from ADBE Vector Skew Axis (where 0° is horizontal shear). Any Geometry2 effect that
+// sets Skew (#6) must explicitly set Skew Axis (#7) so it never silently defaults to vertical shear.
+function checkGeometrySkew(env) {
+  for (const c of env.comps) for (const L of c._layers) {
+    const ep = L.children.find(x => x.matchName === 'ADBE Effect Parade');
+    if (!ep) continue;
+    for (const fx of ep.children) if (fx.matchName === 'ADBE Geometry2') {
+      const sk = fx.children[5], ax = fx.children[6];
+      if ((sk._v !== 0 || sk.keys.length > 0 || sk._expr) && !ax._set)
+        env.stats.problems.push(`ADBE Geometry2 "${fx.name}" on "${L.name}" sets Skew without explicitly setting Skew Axis`);
+    }
+  }
+}
+function vectorSkewMatrix(skewDeg, axisDeg) {
+  const th = (skewDeg || 0) * Math.PI / 180, al = (axisDeg || 0) * Math.PI / 180;
+  const c = Math.cos(al), s = Math.sin(al), k = -Math.tan(th);
+  // R(al) * [1, k; 0, 1] * R(-al)
+  return { a: 1 - k * s * c, b: -k * s * s, c: k * c * c, d: 1 + k * s * c };
+}
+function geometry2SkewMatrix(skewDeg, axisDeg) {
+  return vectorSkewMatrix(skewDeg, (axisDeg || 0) - 90);
+}
+return { makeEnv, checkGeometrySkew, vectorSkewMatrix, geometry2SkewMatrix, EFFECTS, DEFAULTS, GROUPS, INDEXED, Shape, TextDocument, Layer, Comp, Prop, BlendingMode, TrackMatteType, KeyframeInterpolationType, ParagraphJustification, MaskMode };
 });

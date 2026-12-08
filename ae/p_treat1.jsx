@@ -566,7 +566,7 @@ jzReg('treat', 'italic', {
         if (!jzTrim(String(tr1_doc(L).text || ''))) return;
         if (tr1_isVert(L)) { jzAnimator(L, 'JZ Italic', [['ADBE Text Rotation', a * 0.65]], '100'); return; }
         var bx = tr1_lay(ctx, L).box, c = [bx.cx, bx.cy], tf = jzEffect(L, 'ADBE Geometry2', 'JZ Italic');
-        jzEP(tf, 1, c); jzEP(tf, 2, c); jzEP(tf, 6, a); jzEP(tf, 7, 0);
+        jzEP(tf, 1, c); jzEP(tf, 2, c); jzEP(tf, 6, a); jzEP(tf, 7, 90);
     }
 });
 

@@ -225,7 +225,7 @@ function axb_draw(ctx, o) {
 function axb_drawAff(ctx, o, m) {
     var p = axb_xfPt(m, o.x, o.y), L = axb_text(ctx, o.text, axb_mix(o, { x: p[0], y: p[1] }));
     var A = jzXf(L, 'ADBE Anchor Point').value, AF = axb_aff(m[0], m[1], m[2], m[3]), e = jzEffect(L, 'ADBE Geometry2', 'JZ Face');
-    jzEP(e, 1, [A[0], A[1]]); jzEP(e, 2, [A[0], A[1]]); jzEP(e, 3, 0); jzEP(e, 4, AF[3]); jzEP(e, 5, AF[2]); jzEP(e, 6, AF[1]); jzEP(e, 7, 0); jzEP(e, 8, AF[0]);
+    jzEP(e, 1, [A[0], A[1]]); jzEP(e, 2, [A[0], A[1]]); jzEP(e, 3, 0); jzEP(e, 4, AF[3]); jzEP(e, 5, AF[2]); jzEP(e, 6, AF[1]); jzEP(e, 7, 90); jzEP(e, 8, AF[0]);
     AXB_LYR.push(L);
     jzAnimate(ctx, L, { mi: Math.floor(o.mi || 0) });
     o.L = L;

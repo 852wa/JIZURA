@@ -94,7 +94,7 @@ function ld1_fxAff(L, head, body, opExpr, P) {
     jzEP(e, 1, [A[0], A[1]]);
     jzEX(e, 2, head + body + ';[' + jzN(A[0] - P[0]) + '+M[4],' + jzN(A[1] - P[1]) + '+M[5]]');
     jzEP(e, 3, 0);
-    jzEX(e, 4, pre + 'AF[3]'); jzEX(e, 5, pre + 'AF[2]'); jzEX(e, 6, pre + 'AF[1]'); jzEP(e, 7, 0); jzEX(e, 8, pre + 'AF[0]');
+    jzEX(e, 4, pre + 'AF[3]'); jzEX(e, 5, pre + 'AF[2]'); jzEX(e, 6, pre + 'AF[1]'); jzEP(e, 7, 90); jzEX(e, 8, pre + 'AF[0]');
     if (opExpr) jzEX(e, 9, head + body + ';' + opExpr);
     return e;
 }
