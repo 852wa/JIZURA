@@ -8,7 +8,7 @@ The Japanese, English, Indonesian, Vietnamese, Traditional Chinese, Simplified C
 
 **Project policy:** JIZURA runs entirely from a static page on GitHub Pages, and lyrics and songs never leave the browser. Features that need to **send to or load from outside servers or services** (anything GitHub Pages alone cannot run), and features that **integrate AI**, are generally not implemented. See [Project policy](#project-policy).
 
-**Version: v0.13.0** (see [CHANGELOG.md](CHANGELOG.md))
+**Version: v0.14.0** (see [CHANGELOG.md](CHANGELOG.md))
 
 ## Project policy
 
