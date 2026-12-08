@@ -64,6 +64,7 @@ async function buildInAE() {
     const useAudio = aeAudio && (!$('aeAudioIn') || $('aeAudioIn').checked);
     const aid = useAudio ? (aeAudio.id | 0) : 0;
     const light = [...document.querySelectorAll('.ae-light')].some(el => el.checked);
+    const replace = [...document.querySelectorAll('.ae-replace')].some(el => el.checked);
     const what = R ? `${R.from + 1}${R.to > R.from ? '–' + (R.to + 1) : ''}行目・` : '';
     status(`コンポを作成中…（${what}${plan.cuts.length} カット）`);
     await new Promise(r => setTimeout(r, 30));              // let the status paint before AE starts
@@ -71,9 +72,9 @@ async function buildInAE() {
     if (fs && os && pathM) {
       const p = pathM.join(os.tmpdir(), 'jizura_plan_' + Date.now() + '.json');
       fs.writeFileSync(p, txt, 'utf8');
-      r = parse(await ev('JZCEP.startFromFile(' + JSON.stringify(p) + ',' + aid + ',' + light + ')'));
+      r = parse(await ev('JZCEP.startFromFile(' + JSON.stringify(p) + ',' + aid + ',' + light + ',' + replace + ')'));
     } else {
-      r = parse(await ev('JZCEP.startFromString(' + JSON.stringify(encodeURIComponent(txt)) + ',' + aid + ',' + light + ')'));
+      r = parse(await ev('JZCEP.startFromString(' + JSON.stringify(encodeURIComponent(txt)) + ',' + aid + ',' + light + ',' + replace + ')'));
     }
     if (r.ok && !r.done && typeof r.total === 'number') {
       // step until done; a short pause between steps lets After Effects redraw and answer the OS
@@ -102,10 +103,51 @@ async function buildInAE() {
   finally { building = false; setBusy(false); progress(null); }
 }
 function cancelBuild() { if (building) { cancelReq = true; status('中止しています…（作成済みのカットで仕上げます）'); } }
+async function patchCutInAE() {
+  if (building) return;
+  if (!(await connect())) { toast('After Effects に接続できませんでした'); return; }
+  building = true; setBusy(true);
+  try {
+    UI.pause && UI.pause();
+    const range = UI.exportRange ? UI.exportRange() : null;
+    const plan = J.planForAE(S.plan, S.project, range), cuts = plan.cuts || [];
+    if (!cuts.length) { status('選んだ範囲にカットがありません', true); return; }
+    const relT = (S.t || 0) - (+plan.audioOffset || 0);
+    let ci = cuts.findIndex(c => relT >= c.start - 1e-4 && relT < c.end);
+    if (ci < 0) { for (let i = cuts.length - 1; i >= 0; i--) if (cuts[i].start <= relT) { ci = i; break; } }
+    if (ci < 0) ci = 0;
+    if (!(ci >= 0 && ci < cuts.length)) { status('この位置に更新できるカットがありません', true); return; }
+    const light = [...document.querySelectorAll('.ae-light')].some(el => el.checked);
+    const txt = JSON.stringify(plan);
+    status(`カット #${ci + 1} を更新中…`);
+    await new Promise(r => setTimeout(r, 20));
+    let r;
+    if (fs && os && pathM) {
+      const p = pathM.join(os.tmpdir(), 'jizura_patch_' + Date.now() + '.json');
+      fs.writeFileSync(p, txt, 'utf8');
+      r = parse(await ev('JZCEP.patchCutFromFile(' + JSON.stringify(p) + ',' + ci + ',' + light + ')'));
+    } else {
+      r = parse(await ev('JZCEP.patchCutFromString(' + JSON.stringify(encodeURIComponent(txt)) + ',' + ci + ',' + light + ')'));
+    }
+    if (r.ok) {
+      let m = `「${r.name}」のカット #${r.cut}（${r.layer}）を更新しました（${(+r.secs).toFixed(1)} 秒）`;
+      if (r.fallbacks > 0) m += ` / 近い表現で置換 ${r.fallbacks} 箇所`;
+      if (r.notesTotal > 0) m += ` / 注意 ${r.notesTotal} 件`;
+      status(m); toast('今のカットを更新しました');
+      if (r.notes && r.notes.length) console.warn('JIZURA AE notes', r.notes);
+    } else {
+      status('更新できませんでした: ' + r.error, true); toast(r.error || '更新できませんでした');
+    }
+  } catch (e) { status('更新できませんでした: ' + (e && e.message ? e.message : e), true); }
+  finally { building = false; setBusy(false); }
+}
 function progress(k) {
   document.querySelectorAll('.ae-prog').forEach(el => { el.hidden = k == null; const b = el.querySelector('i'); if (b) b.style.width = Math.round((k || 0) * 100) + '%'; });
 }
-function setBusy(b) { document.querySelectorAll('.ae-build').forEach(el => { el.disabled = b; }); document.querySelectorAll('.ae-cancel').forEach(el => { el.hidden = !b; }); }
+function setBusy(b) {
+  document.querySelectorAll('.ae-build,.ae-patch').forEach(el => { el.disabled = b; });
+  document.querySelectorAll('.ae-cancel').forEach(el => { el.hidden = !b; });
+}
 async function diagnose() {
   if (!(await connect())) return;
   status('診断中…（数十秒かかることがあります）');
@@ -146,12 +188,15 @@ async function useAEMarkers() {
 // ---------------- UI ----------------
 function btn(id, text, cls, fn) { const b = document.createElement('button'); b.id = id; b.textContent = text; if (cls) b.className = cls; b.addEventListener('click', fn); return b; }
 function inject() {
-  // header: "AE用に書き出し" (JSON) -> build right here
+  // header: "AE用に書き出し" (JSON) -> build right here (+ single-cut live patch)
   const hb = $('btnAE');
   if (hb) {
     const nb = hb.cloneNode(true); hb.replaceWith(nb);
     nb.textContent = 'AEでコンポを生成'; nb.title = '今の構成で After Effects にコンポを作ります'; nb.classList.add('ae-build');
     nb.addEventListener('click', buildInAE);
+    const pb = btn('btnAEPatch', '今のカットを更新', 'ghost ae-patch', patchCutInAE);
+    pb.title = '今の再生位置にある1カットだけを After Effects 側で差し替えます（カット数が同じとき・1秒未満）';
+    nb.after(pb);
   }
   // song & timing: take them from the AE timeline
   const tim = $('audioFile') && $('audioFile').closest('.row');
@@ -163,30 +208,37 @@ function inject() {
     tim.after(row);
   }
   $('audioFile') && $('audioFile').addEventListener('change', () => { aeAudio = null; document.querySelectorAll('.ae-audio-row').forEach(el => { el.hidden = true; }); });
+  const replaceRow = '<label class="row ae-replace-row" title="前回このパネルで作ったコンポと cuts フォルダを消してから作り直します（プロジェクトパネルに古いコンポが増えません）"><input type="checkbox" class="ae-replace"><span>前のコンポを上書き</span></label>';
   // easy mode export: AE first
   const eMP4 = $('eMP4');
   if (eMP4) {
     eMP4.classList.remove('primary');
     const box = document.createElement('div'); box.className = 'ae-box';
-    box.innerHTML = '<div class="outbtns"></div><label class="row ae-audio-row" hidden><input type="checkbox" class="ae-audio-in" checked><span>曲（<span class="ae-audio-name"></span>）をコンポに入れる</span></label><label class="row ae-light-row" title="色ズレの複製・紙の質感・グロー・粒子・一部の画面効果を省いて、After Effects での再生を軽くします（長い曲におすすめ）"><input type="checkbox" class="ae-light"><span>軽量（AE での再生を軽く）</span></label><div class="ae-prog" hidden><i></i></div><p class="note ae-status">—</p>';
-    box.querySelector('.outbtns').append(btn('eAEBuild', 'After Effects にコンポを作る', 'primary ae-build', buildInAE), btn('eAECancel', '中止', 'small ae-cancel', cancelBuild));
+    box.innerHTML = '<div class="outbtns"></div><label class="row ae-audio-row" hidden><input type="checkbox" class="ae-audio-in" checked><span>曲（<span class="ae-audio-name"></span>）をコンポに入れる</span></label>' + replaceRow + '<label class="row ae-light-row" title="色ズレの複製・紙の質感・グロー・粒子・一部の画面効果を省いて、After Effects での再生を軽くします（長い曲におすすめ）"><input type="checkbox" class="ae-light"><span>軽量（AE での再生を軽く）</span></label><div class="ae-prog" hidden><i></i></div><p class="note ae-status">—</p>';
+    const ep = btn('eAEPatch', '今のカットだけ更新', 'small ae-patch', patchCutInAE);
+    ep.title = '今の再生位置にある1カットだけを After Effects 側で差し替えます（カット数が同じとき・1秒未満）';
+    box.querySelector('.outbtns').append(btn('eAEBuild', 'After Effects にコンポを作る', 'primary ae-build', buildInAE), ep, btn('eAECancel', '中止', 'small ae-cancel', cancelBuild));
     eMP4.closest('.outbtns').before(box);
   }
   // pro mode: an After Effects block at the top of the output tab
   const pane = document.querySelector('[data-pane="out"]');
   if (pane) {
     const box = document.createElement('div'); box.className = 'ae-box';
-    box.innerHTML = '<h3>After Effects</h3><div class="outbtns"></div><label class="row ae-audio-row" hidden><input id="aeAudioIn" type="checkbox" class="ae-audio-in" checked><span>曲（<span class="ae-audio-name"></span>）をコンポに入れる</span></label><label class="row ae-light-row" title="色ズレの複製・紙の質感・グロー・粒子・一部の画面効果を省いて、After Effects での再生を軽くします（長い曲におすすめ）"><input type="checkbox" class="ae-light"><span>軽量（AE での再生を軽く）</span></label><div class="ae-prog" hidden><i></i></div><p class="note ae-status">—</p><h3>動画・画像</h3>';
-    box.querySelector('.outbtns').append(btn('aeBuild', 'AEでコンポを生成', 'primary ae-build', buildInAE), btn('aeCancel', '中止', 'small ae-cancel', cancelBuild), btn('aeDiag', '診断レポートを保存', 'small', diagnose));
+    box.innerHTML = '<h3>After Effects</h3><div class="outbtns"></div><label class="row ae-audio-row" hidden><input id="aeAudioIn" type="checkbox" class="ae-audio-in" checked><span>曲（<span class="ae-audio-name"></span>）をコンポに入れる</span></label>' + replaceRow + '<label class="row ae-light-row" title="色ズレの複製・紙の質感・グロー・粒子・一部の画面効果を省いて、After Effects での再生を軽くします（長い曲におすすめ）"><input type="checkbox" class="ae-light"><span>軽量（AE での再生を軽く）</span></label><div class="ae-prog" hidden><i></i></div><p class="note ae-status">—</p><h3>動画・画像</h3>';
+    const pp = btn('aePatch', '今のカットだけ更新', 'small ae-patch', patchCutInAE);
+    pp.title = '今の再生位置にある1カットだけを After Effects 側で差し替えます（カット数が同じとき・1秒未満）';
+    box.querySelector('.outbtns').append(btn('aeBuild', 'AEでコンポを生成', 'primary ae-build', buildInAE), pp, btn('aeCancel', '中止', 'small ae-cancel', cancelBuild), btn('aeDiag', '診断レポートを保存', 'small', diagnose));
     box.querySelector('#aeDiag').title = '最後に作ったコンポを調べて JIZURA_report.txt を保存します（うまく作れないときに送ってください）';
     pane.prepend(box);
     const m = $('btnMP4'); m && m.classList.remove('primary');
   }
   // keep the two "include the song" checkboxes in step
   document.querySelectorAll('.ae-cancel').forEach(el => { el.hidden = true; el.title = '作成を止めます（そこまでのカットでコンポを仕上げます）'; });
-  // keep the two 軽量 checkboxes in step (remembered in this browser)
-  let lightOn = false; try { lightOn = localStorage.getItem('jizura.aeLight') === '1'; } catch (e) {}
+  // keep the two 軽量 and 上書き checkboxes in step (remembered in this browser)
+  let lightOn = false, replaceOn = false;
+  try { lightOn = localStorage.getItem('jizura.aeLight') === '1'; replaceOn = localStorage.getItem('jizura.aeReplace') === '1'; } catch (e) {}
   document.querySelectorAll('.ae-light').forEach(cb => { cb.checked = lightOn; cb.addEventListener('change', () => { document.querySelectorAll('.ae-light').forEach(o => { o.checked = cb.checked; }); try { localStorage.setItem('jizura.aeLight', cb.checked ? '1' : '0'); } catch (e) {} }); });
+  document.querySelectorAll('.ae-replace').forEach(cb => { cb.checked = replaceOn; cb.addEventListener('change', () => { document.querySelectorAll('.ae-replace').forEach(o => { o.checked = cb.checked; }); try { localStorage.setItem('jizura.aeReplace', cb.checked ? '1' : '0'); } catch (e) {} }); });
   document.querySelectorAll('.ae-audio-in').forEach(cb => cb.addEventListener('change', () => { document.querySelectorAll('.ae-audio-in').forEach(o => { o.checked = cb.checked; }); }));
   const style = document.createElement('style');
   style.textContent = '.ae-row{margin-top:8px;gap:6px}.ae-box{margin-bottom:12px}.ae-box h3{margin:0 0 8px}.ae-status{margin-top:8px}.ae-status.bad{color:#ff8a80;border-left-color:#ff8a80}.ae-prog{height:4px;background:rgba(255,255,255,.12);border-radius:2px;margin-top:8px;overflow:hidden}.ae-prog i{display:block;height:100%;width:0;background:var(--accent,#7cf);transition:width .3s}';
@@ -218,5 +270,5 @@ document.addEventListener('click', e => {
 // the app binds its own buttons on DOMContentLoaded — add ours after that
 const start = () => { inject(); connect(); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0)); else setTimeout(start, 0);
-J.cep = { connect, buildInAE, cancelBuild, useAEAudio, useAEMarkers, diagnose, ev };
+J.cep = { connect, buildInAE, patchCutInAE, cancelBuild, useAEAudio, useAEMarkers, diagnose, ev };
 })();

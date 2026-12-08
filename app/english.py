@@ -461,7 +461,17 @@ AE_UI = {
 }
 
 CEP = {
+    '<label class="row ae-replace-row" title="前回このパネルで作ったコンポと cuts フォルダを消してから作り直します（プロジェクトパネルに古いコンポが増えません）"><input type="checkbox" class="ae-replace"><span>前のコンポを上書き</span></label>': '<label class="row ae-replace-row" title="Removes the previous composition and cuts folder created by this panel before building (keeps the Project panel clean)"><input type="checkbox" class="ae-replace"><span>Overwrite previous composition</span></label>',
     '<label class="row ae-light-row" title="色ズレの複製・紙の質感・グロー・粒子・一部の画面効果を省いて、After Effects での再生を軽くします（長い曲におすすめ）"><input type="checkbox" class="ae-light"><span>軽量（AE での再生を軽く）</span></label>': '<label class="row ae-light-row" title="Leaves out the colour-shift copies, paper texture, bloom, grain and some screen effects so the composition plays back faster in After Effects (recommended for long songs)"><input type="checkbox" class="ae-light"><span>Lightweight (faster playback in AE)</span></label>',
+    '今の再生位置にある1カットだけを After Effects 側で差し替えます（カット数が同じとき・1秒未満）': 'Replaces only the cut at the current playhead in After Effects (when cut count is unchanged)',
+    '`「${r.name}」のカット #${r.cut}（${r.layer}）を更新しました（${(+r.secs).toFixed(1)} 秒）`': '`Updated cut #${r.cut} (${r.layer}) in “${r.name}” (${(+r.secs).toFixed(1)} s)`',
+    '`カット #${ci + 1} を更新中…`': '`Updating cut #${ci + 1}…`',
+    'この位置に更新できるカットがありません': 'No cut at the current position to update',
+    '今のカットを更新しました': 'Updated current cut in After Effects',
+    '今のカットだけ更新': 'Update current cut',
+    '今のカットを更新': 'Update cut',
+    '更新できませんでした: ': 'Could not update cut: ',
+    '更新できませんでした': 'Could not update cut',
     '選んだ範囲にカットがありません': 'No cuts in the selected range',
     "`${R.from + 1}${R.to > R.from ? '–' + (R.to + 1) : ''}行目・`": "`lines ${R.from + 1}${R.to > R.from ? '–' + (R.to + 1) : ''} · `",
     "'効果を追加中'": "'adding effects'",
@@ -517,6 +527,10 @@ CEP = {
 
 CEP_HOST = {
     "'生成中のコンポがありません'": "'No composition is being built'",
+    '先にこのパネルでコンポを作るか、更新したい JIZURA コンポを開いてください': 'Create a composition in this panel first, or open the JIZURA composition to update',
+    'このカットに対応するレイヤーが見つかりません（一度「コンポを生成」を実行してください）': 'Layer for this cut was not found (build the full composition once first)',
+    'カット数が変わっているため、一度「コンポを生成」を実行してください': 'Cut count changed — build the full composition once first',
+    'このカットを更新できませんでした': 'Could not update this cut',
     'JIZURA の構成データではありません': 'This is not JIZURA project data',
     'コンポを開いて、曲のレイヤーを選択してください': 'Open a composition and select an audio layer',
     '曲（音声ファイル）のレイヤーを選択してください': 'Select an audio file layer',

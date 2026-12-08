@@ -292,13 +292,11 @@ jzReg('layout', 'kzInchworm', {
 // decor.build(ctx, bb, d): layers live in the content comp (time 0 = cut start); the lyric's box is the resting one. Every entry
 // is main-pass line work in the browser (ghost off) -> jzNoGhost. o = fade in × fade with the cut's exit (browser dIO).
 function akza_dbb(ctx, bb) { return bb || { x0: ctx.W * 0.35, x1: ctx.W * 0.65, y0: ctx.H * 0.4, y1: ctx.H * 0.6 }; }
-// word clock of a cut (same rule as the browser's wordTimes; no beat grid in AE)
+// word clock of a cut (same rule as the browser's wordTimes, locked to plan.beats nearby)
 function akza_wt(cut) {
-    var n = Math.max(1, Math.min(6, (cut.words || []).length || 1)), dur = cut.dur || 2, i, t = [];
+    var n = Math.max(1, Math.min(6, (cut.words || []).length || 1)), dur = cut.dur || 2;
     if (n < 2 && dur > 1.2) n = 2;
-    var last = Math.max(0, Math.min(dur * 0.5, (n - 1) * 0.38));
-    for (i = 0; i < n; i++) t.push(n > 1 ? last * i / (n - 1) : 0);
-    return t;
+    return jzBeatOnsets(cut, n, 0.5, 0.38, 0);
 }
 function akza_vert(bb) { return (bb.y1 - bb.y0) > (bb.x1 - bb.x0) * 1.3; }
 // reading axis of the lyric box on the chosen side (s = -1 above / right of vertical text, +1 below / left): P0 -> P1 run along

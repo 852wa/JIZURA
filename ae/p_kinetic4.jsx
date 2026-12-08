@@ -1,12 +1,10 @@
 // ================================================================ pack kinetic part 4 — word-timed cameras, transitions, treatments and decor
 
-// word clock of a cut (same rule as the browser: onsets spread over the first half; no beat grid in AE)
+// word clock of a cut (same rule as the browser: onsets spread over the first half, locked to plan.beats nearby)
 function akn_wordTimes(cut, nMax) {
-    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2, i, t = [];
+    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2;
     if (n < 2 && dur > 1.2) n = 2;
-    var last = Math.max(0, Math.min(dur * 0.5, (n - 1) * 0.38));
-    for (i = 0; i < n; i++) t.push(n > 1 ? last * i / (n - 1) : 0);
-    return t;
+    return jzBeatOnsets(cut, n, 0.5, 0.38, 0);
 }
 var AKN_CI = 'function ci(t){var k=-1;for(var q=0;q<TS.length;q++)if(t>=TS[q])k=q;return k;}';
 

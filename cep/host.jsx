@@ -2,7 +2,7 @@
     The panel (index.html) talks to After Effects through evalScript('JZCEP.xxx(...)'); every call returns a JSON string.
     The build engine itself (jizura_core.jsx, the same code as JIZURA_AE.jsx without its ScriptUI) is loaded once by init().  */
 var JZCEP = (function () {
-    var ROOT = null, lastComp = null, lastPlan = null;
+    var ROOT = null, lastComp = null, lastFolder = null, lastPlan = null;
     try { ROOT = File($.fileName).parent.parent.fsName; } catch (e) {}
 
     // ---- tiny JSON writer (ExtendScript has no JSON object)
@@ -54,10 +54,28 @@ var JZCEP = (function () {
         return null;
     }
 
+    function aliveItem(it) { try { return !!(it && it.name); } catch (e) { return false; } }
+    function removeOldBuild(title) {
+        var had = false, i, it, cname = 'JIZURA ' + title, fname = cname + ' cuts';
+        if (aliveItem(lastFolder)) { try { lastFolder.remove(); had = true; } catch (ef) {} }
+        if (aliveItem(lastComp)) { try { lastComp.remove(); had = true; } catch (ec) {} }
+        lastComp = null; lastFolder = null;
+        if (had) return;
+        // fallback when the panel was reloaded: remove the most recent matching JIZURA comp + cuts folder
+        for (i = app.project.numItems; i >= 1; i--) {
+            it = app.project.item(i);
+            try { if (it && !(it instanceof CompItem) && it.name === fname && typeof it.remove === 'function') { it.remove(); break; } } catch (e1) {}
+        }
+        for (i = app.project.numItems; i >= 1; i--) {
+            it = app.project.item(i);
+            try { if (it && (it instanceof CompItem) && it.name === cname) { it.remove(); break; } } catch (e2) {}
+        }
+    }
+
     // ---- building runs as a job in short steps (the panel calls step() again and again), so After Effects gets
     //      control back between steps and never shows "not responding" on long songs
     var job = null, jobT0 = 0, jobPlan = null, jobAudio = false;
-    function start(s, audioId, light) {
+    function start(s, audioId, light, overwrite) {
         var C, plan;
         job = null; jobT0 = new Date().getTime();
         try { C = core(); } catch (e0) { return fail('engine: ' + e0.toString()); }
@@ -65,8 +83,12 @@ var JZCEP = (function () {
         if (!plan || !plan.cuts || !plan.style) return fail('JIZURA の構成データではありません');
         if (!C.start) return fail('engine: jizura_core.jsx is too old — reinstall the panel');
         var au = audioId ? findItem(audioId) : null, err = null, off = +plan.audioOffset || 0;
+        var title = String(plan.title || 'lyric').substr(0, 20);
         app.beginUndoGroup('JIZURA');
-        try { job = C.start(plan, { roles: roles(C), audioItem: au, audioStart: -off, light: !!light }); }
+        try {
+            if (overwrite) removeOldBuild(title);
+            job = C.start(plan, { roles: roles(C), audioItem: au, audioStart: -off, light: !!light });
+        }
         catch (e2) { err = e2.toString() + (e2.line ? ' (line ' + e2.line + ')' : ''); job = null; }
         finally { app.endUndoGroup(); }
         if (!job) return fail(err || 'build');
@@ -76,9 +98,37 @@ var JZCEP = (function () {
     function result(C, cancelled) {
         var comp = job.comp, log = C.log() || [], notes = [];
         for (var i = 0; i < log.length && i < 20; i++) notes.push(String(log[i]));
-        lastComp = comp; lastPlan = jobPlan;
+        lastComp = comp; lastFolder = job.folder || null; lastPlan = jobPlan;
         return { ok: true, done: true, cancelled: cancelled, name: comp.name, cuts: job.done, total: job.total, secs: (new Date().getTime() - jobT0) / 1000,
             fallbacks: C.fallbacks(), notes: notes, notesTotal: log.length, audio: jobAudio, missingFonts: C.missingFonts ? C.missingFonts() : [], fontCheck: !(C.fontCheckUnavailable && C.fontCheckUnavailable()) };
+    }
+    function patchCut(s, ci, light) {
+        var C, plan;
+        try { C = core(); } catch (e0) { return fail('engine: ' + e0.toString()); }
+        if (!C.patchCut) return fail('engine: jizura_core.jsx is too old — reinstall the panel');
+        try { plan = C.parse(s); } catch (e1) { return fail('JSON: ' + e1.toString()); }
+        if (!plan || !plan.cuts || !plan.style) return fail('JIZURA の構成データではありません');
+        var comp = aliveItem(lastComp) ? lastComp : activeComp();
+        if (!comp) return fail('先にこのパネルでコンポを作るか、更新したい JIZURA コンポを開いてください');
+        if (lastPlan && comp === lastComp && lastPlan.cuts && lastPlan.cuts.length !== plan.cuts.length)
+            return fail('カット数が変わっているため、一度「コンポを生成」を実行してください');
+        var t0 = new Date().getTime(), res = null, err = null;
+        var fld = (comp === lastComp && aliveItem(lastFolder)) ? lastFolder : null;
+        app.beginUndoGroup('JIZURA');
+        try { res = C.patchCut(comp, fld, plan, ci | 0, { roles: roles(C), light: !!light }); }
+        catch (e2) { err = e2.toString() + (e2.line ? ' (line ' + e2.line + ')' : ''); }
+        finally { app.endUndoGroup(); }
+        if (err) return fail(err);
+        if (!res || !res.ok) {
+            if (res && res.reason === 'count') return fail('カット数が変わっているため、一度「コンポを生成」を実行してください');
+            if (res && res.reason === 'missing') return fail('このカットに対応するレイヤーが見つかりません（一度「コンポを生成」を実行してください）');
+            return fail('このカットを更新できませんでした');
+        }
+        lastComp = comp; if (res.folder) lastFolder = res.folder; lastPlan = plan;
+        var log = C.log() || [], notes = [];
+        for (var i = 0; i < log.length && i < 20; i++) notes.push(String(log[i]));
+        return str({ ok: true, name: comp.name, layer: res.layerName, cut: (ci | 0) + 1, total: plan.cuts.length, secs: (new Date().getTime() - t0) / 1000,
+            fallbacks: C.fallbacks(), notes: notes, notesTotal: log.length, missingFonts: C.missingFonts ? C.missingFonts() : [], fontCheck: !(C.fontCheckUnavailable && C.fontCheckUnavailable()) });
     }
     function step(ms) {
         if (!job) return fail('生成中のコンポがありません');
@@ -144,8 +194,10 @@ var JZCEP = (function () {
         },
         buildFromFile: function (path, audioId) { var s = readTemp(path); return s == null ? fail('構成データの一時ファイルが見つかりません') : build(s, audioId); },
         buildFromString: function (enc, audioId) { return build(decodeURIComponent(enc), audioId); },
-        startFromFile: function (path, audioId, light) { var s = readTemp(path); return s == null ? fail('構成データの一時ファイルが見つかりません') : start(s, audioId, light); },
-        startFromString: function (enc, audioId, light) { return start(decodeURIComponent(enc), audioId, light); },
+        startFromFile: function (path, audioId, light, overwrite) { var s = readTemp(path); return s == null ? fail('構成データの一時ファイルが見つかりません') : start(s, audioId, light, overwrite); },
+        startFromString: function (enc, audioId, light, overwrite) { return start(decodeURIComponent(enc), audioId, light, overwrite); },
+        patchCutFromFile: function (path, ci, light) { var s = readTemp(path); return s == null ? fail('構成データの一時ファイルが見つかりません') : patchCut(s, ci, light); },
+        patchCutFromString: function (enc, ci, light) { return patchCut(decodeURIComponent(enc), ci, light); },
         step: function (ms) { return step(ms); },
         cancel: function () { if (job) job.cancelled = true; return str({ ok: true }); },
         // check the last built comp in this AE session: evaluates every expression and saves JIZURA_report.txt

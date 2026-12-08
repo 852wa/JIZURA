@@ -35,11 +35,9 @@ function akn_units(cut, maxU, minU) {
     }
     return w;
 }
-// word clock: onset of each unit inside the cut
+// word clock: onset of each unit inside the cut (snapped to plan.beats when available)
 function akn_onsets(cut, n, frac, gap, t0) {
-    var dur = cut.dur || 2, last = Math.max(0, Math.min(dur * frac, (n - 1) * gap)), v = [], i;
-    for (i = 0; i < n; i++) v.push((t0 || 0) + (n > 1 ? last * i / (n - 1) : 0));
-    return v;
+    return jzBeatOnsets(cut, n, frac, gap, t0);
 }
 function akn_mi(ctx, t) { return Math.max(0, t) / Math.max(0.005, ctx.cut.stagger || 0.04); }
 // measuring with a probe layer (size 100): [w, h] per 1 px of font size
