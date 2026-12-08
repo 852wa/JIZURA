@@ -675,6 +675,26 @@ function jzMaskRect(L, x0, y0, x1, y1, feather) {
 function jzNoGhost(L) { try { var c = String(L.comment || ''); if (c.indexOf('JZ_NOGHOST') < 0) L.comment = (c ? c + ' ' : '') + 'JZ_NOGHOST'; } catch (e) {} return L; }
 function jzIsNoGhost(L) { try { return String(L.comment || '').indexOf('JZ_NOGHOST') >= 0; } catch (e) { return false; } }
 
+// word clock: onset of each unit inside the cut, snapped to plan.beats when beats fall nearby (browser onsets / wordTimes)
+function jzBeatOnsets(cut, n, frac, gap, t0) {
+    var dur = cut.dur || 2, f = frac || 0.5, g = gap || 0.38, s0 = t0 || 0;
+    var last = Math.max(0, Math.min(dur * f, (n - 1) * g)), v = [], i;
+    for (i = 0; i < n; i++) v.push(s0 + (n > 1 ? last * i / (n - 1) : 0));
+    var beats = cut && cut._beats;
+    if (beats && beats.length && n > 1 && cut.start != null) {
+        var pick = [], prev = s0;
+        for (i = 0; i < beats.length; i++) {
+            var r = beats[i] - cut.start;
+            if (r <= s0 + 0.12) continue;
+            if (r > dur * 0.72) break;
+            if (r - prev >= 0.2) { pick.push(r); prev = r; }
+            if (pick.length >= n - 1) break;
+        }
+        if (pick.length >= n - 1 && pick[n - 2] <= Math.max(last * 1.35, dur * 0.55)) v = [s0].concat(pick);
+    }
+    return v;
+}
+
 // ================================================================ planner (AE standalone mode)
 // Same decisions as the browser app: chunks -> cuts -> weighted recipe picks -> events.
 function jzW(obj, k, d) { return (obj && obj[k] != null) ? obj[k] : d; }
@@ -973,6 +993,7 @@ function jzMakePlan(o) {
     if (zones && en.bg) en.bg.bigChar = false;
     var plan = { version: 2, generator: 'JIZURA-AE', title: title, artist: artist, W: W, H: H, width: W, height: H, fps: o.fps, duration: duration, style: st, styleKey: o.style, fx: fx, lines: [], cuts: [], events: [], hud: fx.hud,
         lang: (o.lang && o.lang !== 'auto') ? o.lang : jzDetectLangText(o.lyrics + ' ' + title), centerFree: !!zones, zones: zones };
+    if (beat > 0) { plan.beats = []; for (var bt = o.offset || 0; bt <= duration + 1e-6; bt += beat) plan.beats.push(bt); }
     jzSetLang(plan.lang);
     var hist = [], bgHist = [], fxHist = [], schemeIdx = 0, nS = st.schemes.length;
     function ev(t, type, amp, dur) { plan.events.push({ t: t, type: type, amp: amp, dur: dur }); }
@@ -4454,7 +4475,7 @@ function cm_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG),dx=b[0]-a[0],dy=b[1]-a[1],r=-a[4]*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);' +
@@ -17767,7 +17788,8 @@ jzReg('layout', 'hrWrongShadow', {
         jzSetExpr(jzXf(SH, 'ADBE Rotate Z'), TH0 + 'posterizeTime(12);seedRandom(' + (s % 9973) + '+Math.floor(time*12),true);var tw=random()<0.05?random(-1,1)*8:0;value+' + jzN(dir * lean) + '*nz(time*0.25+3,' + (sd + 4) + ')+tw');
         jzSetExpr(jzXf(SH, 'ADBE Opacity'), lamp + '85*Lm');
         var tf = jzEffect(SH, 'ADBE Geometry2', 'hr Shadow Skew');
-        jzEX(tf, 6, TH0 + 'nz(time*0.2,' + (sd + 5) + ')*10');
+        jzEP(tf, 7, 90);
+        jzEX(tf, 6, TH0 + '-nz(time*0.2,' + (sd + 5) + ')*10');
         var bl = jzEffect(SH, 'ADBE Gaussian Blur 2', 'hr Shadow Soft'); jzEP(bl, 1, Math.max(1, jzFontSize(SH) * 0.03));
         jzNoGhost(SH); jzNoGhost(PL);
         L.moveToBeginning();
@@ -18703,11 +18725,9 @@ function akn_units(cut, maxU, minU) {
     }
     return w;
 }
-// word clock: onset of each unit inside the cut
+// word clock: onset of each unit inside the cut (snapped to plan.beats when available)
 function akn_onsets(cut, n, frac, gap, t0) {
-    var dur = cut.dur || 2, last = Math.max(0, Math.min(dur * frac, (n - 1) * gap)), v = [], i;
-    for (i = 0; i < n; i++) v.push((t0 || 0) + (n > 1 ? last * i / (n - 1) : 0));
-    return v;
+    return jzBeatOnsets(cut, n, frac, gap, t0);
 }
 function akn_mi(ctx, t) { return Math.max(0, t) / Math.max(0.005, ctx.cut.stagger || 0.04); }
 // measuring with a probe layer (size 100): [w, h] per 1 px of font size
@@ -19827,13 +19847,11 @@ jzReg('hold', 'knGapBreath', { apply: function (m) {
 
 // ================================================================ pack kinetic part 4 \u2014 word-timed cameras, transitions, treatments and decor
 
-// word clock of a cut (same rule as the browser: onsets spread over the first half; no beat grid in AE)
+// word clock of a cut (same rule as the browser: onsets spread over the first half, locked to plan.beats nearby)
 function akn_wordTimes(cut, nMax) {
-    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2, i, t = [];
+    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2;
     if (n < 2 && dur > 1.2) n = 2;
-    var last = Math.max(0, Math.min(dur * 0.5, (n - 1) * 0.38));
-    for (i = 0; i < n; i++) t.push(n > 1 ? last * i / (n - 1) : 0);
-    return t;
+    return jzBeatOnsets(cut, n, 0.5, 0.38, 0);
 }
 var AKN_CI = 'function ci(t){var k=-1;for(var q=0;q<TS.length;q++)if(t>=TS[q])k=q;return k;}';
 
@@ -19855,7 +19873,7 @@ function akn_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG),dx=b[0]-a[0],dy=b[1]-a[1],r=-a[4]*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);' +
@@ -28126,7 +28144,7 @@ function ld1_fxAff(L, head, body, opExpr, P) {
     jzEP(e, 1, [A[0], A[1]]);
     jzEX(e, 2, head + body + ';[' + jzN(A[0] - P[0]) + '+M[4],' + jzN(A[1] - P[1]) + '+M[5]]');
     jzEP(e, 3, 0);
-    jzEX(e, 4, pre + 'AF[3]'); jzEX(e, 5, pre + 'AF[2]'); jzEX(e, 6, pre + 'AF[1]'); jzEP(e, 7, 0); jzEX(e, 8, pre + 'AF[0]');
+    jzEX(e, 4, pre + 'AF[3]'); jzEX(e, 5, pre + 'AF[2]'); jzEX(e, 6, pre + 'AF[1]'); jzEP(e, 7, 90); jzEX(e, 8, pre + 'AF[0]');
     if (opExpr) jzEX(e, 9, head + body + ';' + opExpr);
     return e;
 }
@@ -32567,7 +32585,7 @@ jzReg('treat', 'italic', {
         if (!jzTrim(String(tr1_doc(L).text || ''))) return;
         if (tr1_isVert(L)) { jzAnimator(L, 'JZ Italic', [['ADBE Text Rotation', a * 0.65]], '100'); return; }
         var bx = tr1_lay(ctx, L).box, c = [bx.cx, bx.cy], tf = jzEffect(L, 'ADBE Geometry2', 'JZ Italic');
-        jzEP(tf, 1, c); jzEP(tf, 2, c); jzEP(tf, 6, a); jzEP(tf, 7, 0);
+        jzEP(tf, 1, c); jzEP(tf, 2, c); jzEP(tf, 6, a); jzEP(tf, 7, 90);
     }
 });
 
@@ -36450,7 +36468,7 @@ function axq_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG),dx=b[0]-a[0],dy=b[1]-a[1],r=-a[4]*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);' +
@@ -44321,7 +44339,7 @@ jzReg('fx', 'xrShearSnap', { build: function (f, ev) {
     var W = f.W, H = f.H, s = axr_S(ev), sg = axr_r(s, 1) < 0.5 ? 1 : -1, hor = axr_r(s, 2) < 0.75;
     var hd = axr_hd(f, ev, ',K=' + jzN(sg * 0.24 * axr_amp1(ev) * (hor ? 1 : 0.55))) + 'var sk=K*spring(p,0.2);sk=Math.abs(sk)<0.0015?0:sk;var dg=-Math.atan(sk)*180/Math.PI;\n';
     var L = jzAdjLayer(f.comp, 'JZ FX xrShearSnap', ev.t, ev.dur);
-    var tr = axr_xf(L, 'JZ Shear', [W / 2, H / 2]); jzEP(tr, 7, hor ? 0 : 90); jzEX(tr, 6, hd + 'dg');
+    var tr = axr_xf(L, 'JZ Shear', [W / 2, H / 2]); jzEP(tr, 7, hor ? 90 : 0); jzEX(tr, 6, hd + 'dg');
     // background where the leaning frame leaves the edges: everything outside a frame-sized rectangle that leans the same way
     var S = jzEvShape(f.comp, 'JZ FX xrShearSnap margins', ev.t, ev.dur), g = jzGrp(S, 'margins');
     jzAddRect(g, W * 4, H * 4, 0, 0, 0); jzAddRect(g, W, H, 0, 0, 0);
@@ -48071,11 +48089,9 @@ function akza_wu(ctx, mxL, mxP, mn) {
     if (mn == null) mn = 2;
     return akza_units(ctx.cut, mx, jzClamp(Math.ceil(akza_gc(ctx.cut.text) / (akza_tall(ctx) ? 4 : 6)), Math.min(mn, mx), mx));
 }
-// word clock: onset of each unit inside the cut
+// word clock: onset of each unit inside the cut (snapped to plan.beats when available)
 function akza_onsets(cut, n, frac, gap) {
-    var dur = cut.dur || 2, last = Math.max(0, Math.min(dur * frac, (n - 1) * gap)), v = [], i;
-    for (i = 0; i < n; i++) v.push(n > 1 ? last * i / (n - 1) : 0);
-    return v;
+    return jzBeatOnsets(cut, n, frac, gap, 0);
 }
 function akza_mi(ctx, t) { return Math.max(0, t) / Math.max(0.005, ctx.cut.stagger || 0.04); }
 // index of the "key" word: the longest unit (r picks among ties)
@@ -48812,13 +48828,11 @@ jzReg('layout', 'kzInchworm', {
 // decor.build(ctx, bb, d): layers live in the content comp (time 0 = cut start); the lyric's box is the resting one. Every entry
 // is main-pass line work in the browser (ghost off) -> jzNoGhost. o = fade in \u00D7 fade with the cut's exit (browser dIO).
 function akza_dbb(ctx, bb) { return bb || { x0: ctx.W * 0.35, x1: ctx.W * 0.65, y0: ctx.H * 0.4, y1: ctx.H * 0.6 }; }
-// word clock of a cut (same rule as the browser's wordTimes; no beat grid in AE)
+// word clock of a cut (same rule as the browser's wordTimes, locked to plan.beats nearby)
 function akza_wt(cut) {
-    var n = Math.max(1, Math.min(6, (cut.words || []).length || 1)), dur = cut.dur || 2, i, t = [];
+    var n = Math.max(1, Math.min(6, (cut.words || []).length || 1)), dur = cut.dur || 2;
     if (n < 2 && dur > 1.2) n = 2;
-    var last = Math.max(0, Math.min(dur * 0.5, (n - 1) * 0.38));
-    for (i = 0; i < n; i++) t.push(n > 1 ? last * i / (n - 1) : 0);
-    return t;
+    return jzBeatOnsets(cut, n, 0.5, 0.38, 0);
 }
 function akza_vert(bb) { return (bb.y1 - bb.y0) > (bb.x1 - bb.x0) * 1.3; }
 // reading axis of the lyric box on the chosen side (s = -1 above / right of vertical text, +1 below / left): P0 -> P1 run along
@@ -49798,13 +49812,11 @@ jzReg('treat', 'kzStepShear', {
 });
 
 /* ================================================================ CAMERA */
-// word clock of a cut (same rule as the browser: onsets spread over the first half; no beat grid in AE)
+// word clock of a cut (same rule as the browser: onsets spread over the first half, locked to plan.beats nearby)
 function akzb_wordTimes(cut, nMax) {
-    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2, i, t = [];
+    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2;
     if (n < 2 && dur > 1.2) n = 2;
-    var last = Math.max(0, Math.min(dur * 0.5, (n - 1) * 0.38));
-    for (i = 0; i < n; i++) t.push(n > 1 ? last * i / (n - 1) : 0);
-    return t;
+    return jzBeatOnsets(cut, n, 0.5, 0.38, 0);
 }
 // browser design px -> comp px (blur radii)
 function akzb_px(cam) { var W = cam.W || 1920, H = cam.H || 1080, r = W / H; return Math.min(W, H) / ((Math.abs(r - 1) < 0.02 || Math.abs(r - 0.8) < 0.02) ? 1440 : 1080); }
@@ -49823,7 +49835,7 @@ function akzb_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG),dx=b[0]-a[0],dy=b[1]-a[1],r=-a[4]*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);' +
@@ -51796,7 +51808,7 @@ function axb_draw(ctx, o) {
 function axb_drawAff(ctx, o, m) {
     var p = axb_xfPt(m, o.x, o.y), L = axb_text(ctx, o.text, axb_mix(o, { x: p[0], y: p[1] }));
     var A = jzXf(L, 'ADBE Anchor Point').value, AF = axb_aff(m[0], m[1], m[2], m[3]), e = jzEffect(L, 'ADBE Geometry2', 'JZ Face');
-    jzEP(e, 1, [A[0], A[1]]); jzEP(e, 2, [A[0], A[1]]); jzEP(e, 3, 0); jzEP(e, 4, AF[3]); jzEP(e, 5, AF[2]); jzEP(e, 6, AF[1]); jzEP(e, 7, 0); jzEP(e, 8, AF[0]);
+    jzEP(e, 1, [A[0], A[1]]); jzEP(e, 2, [A[0], A[1]]); jzEP(e, 3, 0); jzEP(e, 4, AF[3]); jzEP(e, 5, AF[2]); jzEP(e, 6, AF[1]); jzEP(e, 7, 90); jzEP(e, 8, AF[0]);
     AXB_LYR.push(L);
     jzAnimate(ctx, L, { mi: Math.floor(o.mi || 0) });
     o.L = L;
@@ -55366,14 +55378,14 @@ axd_reg('xdChecker', {
 // (helpers: see ae/p_x2_layD1.jsx \u2014 both files are needed together)
 
 // Transform effect on a text layer about the comp point (X, Y): skew (degrees, expression) and optional height scale (percent,
-// expression). A shear x' = x + c*y is Skew = -atan(c) (same convention as the affine helpers of the layoutsD port).
+// expression). A shear x' = x + c*y is Skew = -atan(c) with Skew Axis = 90 (ADBE Geometry2's axis is 90 deg from shape group Skew Axis 0).
 function axd_shear(L, X, Y, skewEx, scYEx) {
     var A = jzXf(L, 'ADBE Anchor Point').value, P = jzXf(L, 'ADBE Position').value, e = jzEffect(L, 'ADBE Geometry2', 'JZ Shear');
     if (!e) return null;
     var pt = [A[0] + (X - P[0]), A[1] + (Y - P[1])];
     jzEP(e, 1, pt); jzEP(e, 2, pt); jzEP(e, 3, 0);
     if (scYEx) jzEX(e, 4, scYEx);
-    jzEX(e, 6, skewEx); jzEP(e, 7, 0);
+    jzEX(e, 6, skewEx); jzEP(e, 7, 90);
     return e;
 }
 
@@ -56427,7 +56439,7 @@ jzReg('treat', 'xoFloorShadow', {
         m.property('ADBE Mask Feather').setValue([0, s * 0.7]);
         var tf = jzEffect(D, 'ADBE Geometry2', 'JZ Floor slant');
         jzEP(tf, 1, [A[0], yb]); jzEP(tf, 2, [A[0], yb]);
-        jzEP(tf, 6, Math.atan(axo_p(P, 'sk', 0.7) * k * Math.abs(sy / (sx || 1))) * 180 / Math.PI); jzEP(tf, 7, 0);
+        jzEP(tf, 6, Math.atan(axo_p(P, 'sk', 0.7) * k * Math.abs(sy / (sx || 1))) * 180 / Math.PI); jzEP(tf, 7, 90);
         jzEX(tf, 9, HD + '100*oc(cl((time-DL-0.04)/0.45))*' + AXO_OUT + (axo_rnd(L) ? '*' + AXO_REST : ''));
     }
 });
@@ -59308,7 +59320,7 @@ function atzb_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001 && (o.x || o.y || o.sx || o.sy)) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG);[value[0]+(b[0]-a[0])/a[2],value[1]+(b[1]-a[1])/a[3]]');
@@ -62142,7 +62154,7 @@ function awzb2_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG);[value[0]+(b[0]-a[0])/a[2],value[1]+(b[1]-a[1])/a[3]]');
@@ -62461,43 +62473,26 @@ function jzEventsArr(plan, type, t0, t1) {
 // jzBuildStart returns a job that builds the comp step by step: job.step(ms) works for about ms milliseconds and returns,
 // so the CEP panel / ScriptUI can hand control back to After Effects between steps (long songs: no "not responding").
 // job.phase: 'cuts' -> 'trans' -> 'events' -> 'done'; job.done / job.total = cuts built; job.cancelled = true skips the rest and finishes what exists.
-function jzBuild(plan, opt) { var job = jzBuildStart(plan, opt); while (!job.finished) job.step(null); return job.comp; }
-function jzBuildStart(plan, opt) {
+// Build one cut's wrapper precomp (background + optional paper/bg graphic + content/stage + ghosts + camera null).
+// Shared by full builds (jzBuildStart) and single-cut live patching in CEP (jzPatchCut).
+function jzBuildCutWrapper(plan, ci, folder, opt, W, H, fps) {
     opt = opt || {};
-    JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
-    jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));   // \u6B4C\u8A5E\u306E\u8A00\u8A9E \u2192 faces
-    var W = opt.width || plan.width || 1920, H = opt.height || plan.height || 1080, fps = plan.fps || 24, D = Math.max(1, plan.duration || 10);
-    var st = plan.style, fx = plan.fx || {}, roles = opt.roles || JZ_ROLE_DEFAULT;
-    var ghostAmt = (fx.chroma == null ? 0.7 : fx.chroma) * (st.ghost == null ? 1 : st.ghost);
-    var title = String(plan.title || 'lyric').substr(0, 20);
-    var comp = app.project.items.addComp('JIZURA ' + title, W, H, 1, D, fps);
-    // edges uncovered by glitch shifts show the scheme background (the browser redraws over the old frame) instead of black
-    try { comp.bgColor = plan.keyBg ? [0, 0, 0] : jzHex(st.schemes[0].bg); } catch (eb) {}
-    var folder = app.project.items.addFolder('JIZURA ' + title + ' cuts');
-    var u = H / 1080;
-    var schemes = st.schemes, cuts = plan.cuts || [];
+    var cuts = plan.cuts || [], cut = cuts[ci];
+    if (!cut || !(cut.end > cut.start)) return null;
+    var st = plan.style, fx = plan.fx || {}, roles = opt.roles || JZ_ROLE_DEFAULT, schemes = st.schemes;
     var FXV = { motion: fx.motion == null ? 0.7 : fx.motion, glitch: fx.glitch == null ? 0.5 : fx.glitch, decor: fx.decor == null ? 0.5 : fx.decor, texture: fx.texture == null ? 0.6 : fx.texture, chroma: fx.chroma == null ? 0.7 : fx.chroma };
-    function schemeOf(c) { return schemes[(c.scheme || 0) % schemes.length] || schemes[0]; }
+    var ghostAmt = FXV.chroma * (st.ghost == null ? 1 : st.ghost);
     var paperAmt = (st.texture && st.texture.paper) || 0;
-    // \u8EFD\u91CF (opt.light): no colour-shift ghosts, no paper noise, no bloom / grain / slice warp / zoom blur, and no screen
-    // effects that duplicate the picture \u2014 plays back several times faster in After Effects
     var LIGHT = !!opt.light;
-    // \u5408\u6210\u7528\u306E\u80CC\u666F: the plan's style is already white-on-black; no lift / paper / background graphic / vignette,
-    // the finished comp is made monochrome (Tint) and \u2014 for green \u2014 screened onto #00FF00
     var KEY = (plan.keyBg === 'green' || plan.keyBg === 'black') ? plan.keyBg : null;
     if (KEY) paperAmt = 0;
+    var u = H / 1080, lagA = 0.8 / 24, lagB = 1.6 / 24;
+    var sc = schemes[(cut.scheme || 0) % schemes.length] || schemes[0];
 
-    // ---------- base background (visible between cuts)
-    var base = comp.layers.addSolid(jzHex(schemes[0].bg), 'JZ Background', W, H, 1, D);
-    if (!KEY) jzBgLift(base, schemes[0], W, H);
-
-    // ---------- cuts
-    var lagA = 0.8 / 24, lagB = 1.6 / 24, wraps = [];
-    // the lyric (or its companion) of one cut: content comp + ghosts + camera null, in comp T (the wrapper, or a
-    // band-sized "stage" comp for \u4E2D\u592E\u3092\u7A7A\u3051\u308B \u2014 its bounds clip it, like the browser's clip)
-    function buildContent(c, T, CW, CH, cu, sc, label, cdur, ci) {
+    function buildContent(c, T, CW, CH, cu, label, cdur) {
+        if (plan.beats && plan.beats.length) c._beats = plan.beats;
         var pc = app.project.items.addComp(label + ' text', CW, CH, 1, cdur, fps);
-        pc.parentFolder = folder;
+        if (folder) pc.parentFolder = folder;
         var ctx = { comp: pc, W: CW, H: CH, u: cu, sc: sc, st: st, fx: FXV, cut: c, P: c.params || {}, roles: roles, plan: plan };
         var bb = null, lk = jzFallback('layout', c.layout, 'center');
         if (lk !== c.layout) { ctx.P = JZ_REG.layout[lk].plan ? JZ_REG.layout[lk].plan(new JzRng(jzHash(c.seed, 31)), { text: c.text, n: jzCount(c.text), W: CW, H: CH, dur: c.dur }, st) : {}; }
@@ -62512,7 +62507,7 @@ function jzBuildStart(plan, opt) {
             for (li = 1; li <= pc.numLayers; li++) if (jzIsNoGhost(pc.layer(li))) { gsrc = pc; break; }
             if (gsrc) {
                 try {
-                    gsrc = pc.duplicate(); gsrc.name = label + ' ghost'; gsrc.parentFolder = folder;
+                    gsrc = pc.duplicate(); gsrc.name = label + ' ghost'; if (folder) gsrc.parentFolder = folder;
                     jzTidyComp(gsrc, true);          // drop the main-pass-only layers (keeps what the ghosted layers still need)
                 } catch (eg) { gsrc = null; jzWarn('ghost copy: ' + eg.toString()); }
             }
@@ -62540,46 +62535,169 @@ function jzBuildStart(plan, opt) {
         catch (e4) { jzWarn('cam ' + ck + ': ' + e4.toString() + (e4.line ? ' (line ' + e4.line + ')' : '')); }
         return CL;
     }
+
+    cut.dur = cut.end - cut.start;
+    var label = jzPad(ci + 1, 3) + ' ' + String(cut.text || cut.layout).substr(0, 16);
+    var cdur = Math.max(cut.dur, 1 / fps) + 1.0;
+    var wc = app.project.items.addComp(label, W, H, 1, cdur, fps);
+    if (folder) wc.parentFolder = folder;
+    var bgL = wc.layers.addSolid(jzHex(sc.bg), 'JZ BG', W, H, 1, cdur);
+    if (!KEY) jzBgLift(bgL, sc, W, H);
+    if (paperAmt > 0.05 && FXV.texture > 0.05 && !LIGHT) {
+        var pp = wc.layers.addSolid([0.5, 0.5, 0.5], 'JZ Paper', W, H, 1, cdur);
+        var pn = jzEffect(pp, 'ADBE Fractal Noise', 'JZ Paper Noise'); jzEP(pn, 4, 60);
+        // the browser's paper is a faint fibre texture: keep the overlay light, fainter still on dark schemes
+        pp.blendingMode = BlendingMode.OVERLAY; jzXf(pp, 'ADBE Opacity').setValue((jzLum(sc.bg) < 0.4 ? 6 : 12) * paperAmt);
+    }
+    var bk = !KEY && cut.bg && cut.bg !== 'none' ? jzFallback('bg', cut.bg, null) : null;
+    if (bk) {
+        var bctx = { comp: wc, W: W, H: H, u: u, sc: sc, st: st, fx: FXV, cut: cut, plan: plan, P: cut.bgP || {} };
+        try { JZ_REG.bg[bk].build(bctx, bctx.P); } catch (e3) { jzWarn('bg ' + bk + ': ' + e3.toString() + (e3.line ? ' (line ' + e3.line + ')' : '')); }
+    }
+    // \u4E2D\u592E\u3092\u7A7A\u3051\u308B: the cut lives in its side band, its companion (the other side) in the other band
+    var parts = [[cut, plan.centerFree && cut.zone ? cut.zone : null]];
+    if (plan.centerFree && cut.companion && cut.companion.zone) parts.push([cut.companion, cut.companion.zone]);
+    var mainStage = null, mainContent = null;
+    for (var pi = 0; pi < parts.length; pi++) {
+        var c = parts[pi][0], Z = parts[pi][1];
+        c.dur = c.end - c.start;
+        var CW = Z ? Z.w : W, CH = Z ? Z.h : H, cu = Z ? CH / 1080 : u, T = wc;
+        if (Z) { T = app.project.items.addComp(label + (pi ? ' side' : ' stage'), CW, CH, 1, cdur, fps); if (folder) T.parentFolder = folder; }
+        var CL = buildContent(c, T, CW, CH, cu, label + (pi ? ' side' : ''), cdur);
+        if (Z) { var SL = wc.layers.add(T); SL.name = (pi ? 'side (' : 'stage (') + (Z.side || 'side') + ')'; SL.startTime = Math.max(0, c.start - cut.start); jzXf(SL, 'ADBE Position').setValue([Z.x + CW / 2, Z.y + CH / 2]); }
+        if (!pi) { mainStage = Z ? T : null; mainContent = CL; }
+    }
+    return { cut: cut, comp: wc, sc: sc, stage: mainStage, content: mainContent };
+}
+
+function jzCollectSubComps(rootComp) {
+    var out = [], seen = {}, todo = [rootComp], C, i, L;
+    while (todo.length) {
+        C = todo.pop();
+        if (!C || seen[C.id]) continue;
+        seen[C.id] = true;
+        out.push(C);
+        for (i = 1; i <= C.numLayers; i++) {
+            L = C.layer(i);
+            try { if (L.source && (L.source instanceof CompItem)) todo.push(L.source); } catch (e) {}
+        }
+    }
+    return out;
+}
+
+// Replace only cut ci's wrapper precomp inside an existing JIZURA main comp (fast live iteration from the CEP panel).
+function jzPatchCut(comp, folder, plan, ci, opt) {
+    opt = opt || {};
+    JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
+    var cuts = (plan && plan.cuts) || [];
+    if (!comp || !(ci >= 0 && ci < cuts.length)) return { ok: false, reason: 'range' };
+    var cut = cuts[ci];
+    if (!(cut.end > cut.start)) return { ok: false, reason: 'empty' };
+    jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));
+    var tag = 'JZ_CUT_' + ci + ';', pref = jzPad(ci + 1, 3) + ' ';
+    var WL = null, taggedTotal = 0, prefixTotal = 0, i, L, cm, nm;
+    for (i = 1; i <= comp.numLayers; i++) {
+        L = comp.layer(i);
+        var isCompSrc = false;
+        try { isCompSrc = !!(L.source && (L.source instanceof CompItem)); } catch (e0) { isCompSrc = false; }
+        if (!isCompSrc) continue;
+        nm = String(L.name || '');
+        if (nm.indexOf('JZ ') === 0) continue;
+        cm = ''; try { cm = String(L.comment || ''); } catch (e1) { cm = ''; }
+        if (cm.indexOf('JZ_CUT_') >= 0) {
+            taggedTotal++;
+            if (!WL && cm.indexOf(tag) >= 0) WL = L;
+        }
+        if (/^\d\d\d /.test(nm)) {
+            prefixTotal++;
+            if (!WL && cm.indexOf('JZ_CUT_') < 0 && nm.indexOf(pref) === 0) WL = L;
+        }
+    }
+    var knownCount = taggedTotal > 0 ? taggedTotal : prefixTotal;
+    if (knownCount > 0 && knownCount !== cuts.length) return { ok: false, reason: 'count', compCuts: knownCount, planCuts: cuts.length };
+    if (!WL) return { ok: false, reason: 'missing' };
+    var oldWc = WL.source;
+    if (!folder) { try { folder = oldWc.parentFolder || null; } catch (ef) { folder = null; } }
+    var oldTree = jzCollectSubComps(oldWc);
+    var built = jzBuildCutWrapper(plan, ci, folder, opt, comp.width, comp.height, comp.frameRate);
+    if (!built) return { ok: false, reason: 'build' };
+    var newWc = built.comp;
+    try { jzTidyTree(newWc); } catch (et) { jzWarn('tidy: ' + et.toString()); }
+
+    var ext = 0;
+    if (ci + 1 < cuts.length) {
+        var nxt = cuts[ci + 1], tk = nxt.trans ? jzFallback('trans', nxt.trans, null) : null;
+        if (tk && Math.abs(cut.end - nxt.start) <= 0.06) {
+            var nxtDur = Math.max(0.1, (nxt.end - nxt.start) * 0.6);
+            ext = jzClamp(nxt.transDur || jzMeta('trans', tk).dur || 0.35, 0.08, nxtDur);
+        }
+    }
+    var newName = (jzPad(ci + 1, 3) + ' ' + (cut.text || '')).substr(0, 24);
+    for (i = 1; i <= comp.numLayers; i++) {
+        L = comp.layer(i);
+        var same = false;
+        try { same = (L.source === oldWc); } catch (es) { same = false; }
+        if (!same) continue;
+        var st0 = L.startTime, ip0 = L.inPoint, op0 = L.outPoint;
+        L.replaceSource(newWc, false);
+        if (L === WL) {
+            L.startTime = cut.start;
+            L.inPoint = cut.start;
+            L.outPoint = Math.min(cut.start + newWc.duration, cut.end + ext);
+            L.name = newName;
+            try { L.comment = tag; } catch (ec) {}
+        } else {
+            L.startTime = st0;
+            L.inPoint = ip0;
+            L.outPoint = Math.min(st0 + newWc.duration, op0);
+        }
+    }
+    for (i = 0; i < oldTree.length; i++) {
+        if (oldTree[i] !== newWc) { try { oldTree[i].remove(); } catch (er) {} }
+    }
+    try { comp.time = cut.start + Math.min(0.35, (cut.end - cut.start) * 0.45); comp.openInViewer(); } catch (evw) {}
+    return { ok: true, comp: comp, folder: folder, layerName: WL.name };
+}
+
+function jzBuild(plan, opt) { var job = jzBuildStart(plan, opt); while (!job.finished) job.step(null); return job.comp; }
+function jzBuildStart(plan, opt) {
+    opt = opt || {};
+    JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
+    jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));   // \u6B4C\u8A5E\u306E\u8A00\u8A9E \u2192 faces
+    var W = opt.width || plan.width || 1920, H = opt.height || plan.height || 1080, fps = plan.fps || 24, D = Math.max(1, plan.duration || 10);
+    var st = plan.style, fx = plan.fx || {}, roles = opt.roles || JZ_ROLE_DEFAULT;
+    var title = String(plan.title || 'lyric').substr(0, 20);
+    var comp = app.project.items.addComp('JIZURA ' + title, W, H, 1, D, fps);
+    // edges uncovered by glitch shifts show the scheme background (the browser redraws over the old frame) instead of black
+    try { comp.bgColor = plan.keyBg ? [0, 0, 0] : jzHex(st.schemes[0].bg); } catch (eb) {}
+    var folder = app.project.items.addFolder('JIZURA ' + title + ' cuts');
+    var u = H / 1080;
+    var schemes = st.schemes, cuts = plan.cuts || [];
+    var FXV = { motion: fx.motion == null ? 0.7 : fx.motion, glitch: fx.glitch == null ? 0.5 : fx.glitch, decor: fx.decor == null ? 0.5 : fx.decor, texture: fx.texture == null ? 0.6 : fx.texture, chroma: fx.chroma == null ? 0.7 : fx.chroma };
+    function schemeOf(c) { return schemes[(c.scheme || 0) % schemes.length] || schemes[0]; }
+    // \u8EFD\u91CF (opt.light): no colour-shift ghosts, no paper noise, no bloom / grain / slice warp / zoom blur, and no screen
+    // effects that duplicate the picture \u2014 plays back several times faster in After Effects
+    var LIGHT = !!opt.light;
+    // \u5408\u6210\u7528\u306E\u80CC\u666F: the plan's style is already white-on-black; no lift / paper / background graphic / vignette,
+    // the finished comp is made monochrome (Tint) and \u2014 for green \u2014 screened onto #00FF00
+    var KEY = (plan.keyBg === 'green' || plan.keyBg === 'black') ? plan.keyBg : null;
+
+    // ---------- base background (visible between cuts)
+    var base = comp.layers.addSolid(jzHex(schemes[0].bg), 'JZ Background', W, H, 1, D);
+    if (!KEY) jzBgLift(base, schemes[0], W, H);
+
+    // ---------- cuts
+    var wraps = [];
     function buildCut(ci) {
         var cut = cuts[ci];
         if (!(cut.end > cut.start)) return;
-        cut.dur = cut.end - cut.start;
-        var sc = schemeOf(cut), label = jzPad(ci + 1, 3) + ' ' + String(cut.text || cut.layout).substr(0, 16);
-        var cdur = Math.max(cut.dur, 1 / fps) + 1.0;
-        // wrapper: the full-frame background of the cut
-        var wc = app.project.items.addComp(label, W, H, 1, cdur, fps);
-        wc.parentFolder = folder;
-        var bgL = wc.layers.addSolid(jzHex(sc.bg), 'JZ BG', W, H, 1, cdur);
-        if (!KEY) jzBgLift(bgL, sc, W, H);
-        if (paperAmt > 0.05 && FXV.texture > 0.05 && !LIGHT) {
-            var pp = wc.layers.addSolid([0.5, 0.5, 0.5], 'JZ Paper', W, H, 1, cdur);
-            var pn = jzEffect(pp, 'ADBE Fractal Noise', 'JZ Paper Noise'); jzEP(pn, 4, 60);
-            // the browser's paper is a faint fibre texture: keep the overlay light, fainter still on dark schemes
-            pp.blendingMode = BlendingMode.OVERLAY; jzXf(pp, 'ADBE Opacity').setValue((jzLum(sc.bg) < 0.4 ? 6 : 12) * paperAmt);
-        }
-        var bk = !KEY && cut.bg && cut.bg !== 'none' ? jzFallback('bg', cut.bg, null) : null;
-        if (bk) {
-            var bctx = { comp: wc, W: W, H: H, u: u, sc: sc, st: st, fx: FXV, cut: cut, plan: plan, P: cut.bgP || {} };
-            try { JZ_REG.bg[bk].build(bctx, bctx.P); } catch (e3) { jzWarn('bg ' + bk + ': ' + e3.toString() + (e3.line ? ' (line ' + e3.line + ')' : '')); }
-        }
-        // \u4E2D\u592E\u3092\u7A7A\u3051\u308B: the cut lives in its side band, its companion (the other side) in the other band
-        var parts = [[cut, plan.centerFree && cut.zone ? cut.zone : null]];
-        if (plan.centerFree && cut.companion && cut.companion.zone) parts.push([cut.companion, cut.companion.zone]);
-        var mainStage = null, mainContent = null;
-        for (var pi = 0; pi < parts.length; pi++) {
-            var c = parts[pi][0], Z = parts[pi][1];
-            c.dur = c.end - c.start;
-            var CW = Z ? Z.w : W, CH = Z ? Z.h : H, cu = Z ? CH / 1080 : u, T = wc;
-            if (Z) { T = app.project.items.addComp(label + (pi ? ' side' : ' stage'), CW, CH, 1, cdur, fps); T.parentFolder = folder; }
-            var CL = buildContent(c, T, CW, CH, cu, sc, label + (pi ? ' side' : ''), cdur, ci);
-            if (Z) { var SL = wc.layers.add(T); SL.name = (pi ? 'side (' : 'stage (') + (Z.side || 'side') + ')'; SL.startTime = Math.max(0, c.start - cut.start); jzXf(SL, 'ADBE Position').setValue([Z.x + CW / 2, Z.y + CH / 2]); }
-            if (!pi) { mainStage = Z ? T : null; mainContent = CL; }
-        }
-        // into the main comp
-        var WL = comp.layers.add(wc);
+        var built = jzBuildCutWrapper(plan, ci, folder, opt, W, H, fps);
+        if (!built) return;
+        var WL = comp.layers.add(built.comp);
         WL.startTime = cut.start; WL.inPoint = cut.start; WL.outPoint = cut.end;
         WL.name = (jzPad(ci + 1, 3) + ' ' + (cut.text || '')).substr(0, 24);
-        wraps.push({ cut: cut, layer: WL, comp: wc, sc: sc, stage: mainStage, content: mainContent });
+        try { WL.comment = 'JZ_CUT_' + ci + ';'; } catch (ec) {}
+        wraps.push({ cut: cut, layer: WL, comp: built.comp, sc: built.sc, stage: built.stage, content: built.content });
     }
     function finishTrans() {
         // ---------- cut-to-cut transitions (the previous wrapper holds its last state under the new one)
@@ -62644,15 +62762,31 @@ function jzBuildStart(plan, opt) {
             jzEffect(km, 'ADBE Tint', 'JZ Key Mono');
             if (KEY === 'green') { var kg = comp.layers.addSolid([0, 1, 0], 'JZ Key Green', W, H, 1, D); kg.blendingMode = BlendingMode.SCREEN; }
         }
+        var fv = plan.fadeOut && plan.fadeOut.video > 0 ? Math.min(D, plan.fadeOut.video) : 0;
+        if (fv > 0.01) {
+            var fo = comp.layers.addSolid(KEY === 'green' ? [0, 1, 0] : [0, 0, 0], 'JZ Fade Out', W, H, 1, D);
+            fo.inPoint = Math.max(0, D - fv); fo.outPoint = D;
+            var fop = jzXf(fo, 'ADBE Opacity');
+            fop.setValueAtTime(Math.max(0, D - fv), 0); fop.setValueAtTime(D, 100);
+        }
 
         // no hidden leftovers anywhere in what was built (track mattes stay: After Effects keeps a matte's own video off)
         try { jzTidyTree(comp); } catch (et) { jzWarn('tidy: ' + et.toString()); }
 
         // audio layer (optional)
-        if (opt.audioItem) { try { var au = comp.layers.add(opt.audioItem); au.startTime = opt.audioStart || 0; au.moveToEnd(); } catch (e8) { jzWarn('audio: ' + e8.toString()); } }
+        if (opt.audioItem) {
+            try {
+                var au = comp.layers.add(opt.audioItem); au.startTime = opt.audioStart || 0; au.moveToEnd();
+                var fa = plan.fadeOut && plan.fadeOut.audio > 0 ? Math.min(D, plan.fadeOut.audio) : 0;
+                if (fa > 0.01) {
+                    var alv = au.property('ADBE Audio Group') && au.property('ADBE Audio Group').property('ADBE Audio Levels');
+                    if (alv) { alv.setValueAtTime(Math.max(0, D - fa), [0, 0]); alv.setValueAtTime(D, [-48, -48]); }
+                }
+            } catch (e8) { jzWarn('audio: ' + e8.toString()); }
+        }
         comp.openInViewer();
     }
-    var job = { comp: comp, total: cuts.length, done: 0, events: evs.length, eventsDone: 0, phase: 'cuts', cancelled: false, finished: false };
+    var job = { comp: comp, folder: folder, total: cuts.length, done: 0, events: evs.length, eventsDone: 0, phase: 'cuts', cancelled: false, finished: false };
     job.step = function (ms) {
         var t0 = new Date().getTime();
         function more() { return ms == null || new Date().getTime() - t0 < ms; }

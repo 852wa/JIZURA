@@ -22,13 +22,16 @@ jobs:
         run: |
           python3 build.py
           python3 tools/check_page_js.py
-      - name: Run lyric chunking and seed compatibility checks
+      - name: Run planner, beat tracking, and seed compatibility checks
         run: |
           node tools/test_open_punct_chunks.js
+          node tools/test_local_reroll.js
+          node tools/test_beat_tracking.js
           node tools/check_seed_compat.js
       - name: Build and verify After Effects script on emulated AE DOM
         run: |
           node tools/export_ae_data.js
           python3 build_ae.py
           npm --prefix dev ci
+          node dev/ae_check.js
           node dev/ae_test.js
