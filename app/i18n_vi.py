@@ -278,7 +278,14 @@ BODY = {
     '標準': 'Tiêu chuẩn',
     '最高': 'Tối đa',
     '高': 'Cao',
-    '中止': 'Đã hủy'
+    '中止': 'Đã hủy',
+    'title="キャラクター立ち絵や背景動画・画像をプレビューだけに重ねて配置を確認します（書き出す動画・画像には入りません）">下敷き画像・動画': 'title="Hiển thị ảnh nhân vật hoặc video/ảnh nền chỉ trong khung xem trước để kiểm tra bố cục (không đưa vào tệp xuất)">Ảnh / video tham chiếu',
+    '確認用（書き出しには入りません）': 'Chỉ xem trước (không xuất)',
+    'aria-label="下敷きを消す"': 'aria-label="Xóa ảnh tham chiếu"',
+    '<input type="checkbox" class="ref-show" checked> 表示': '<input type="checkbox" class="ref-show" checked> Hiển thị',
+    'aria-label="下敷きの重ね方"': 'aria-label="Thứ tự lớp tham chiếu"',
+    '<option value="back">後ろに敷く（透過確認）</option><option value="front">手前に重ねる（立ち絵確認）</option>': '<option value="back">Phía sau chữ (xem trước nền trong suốt)</option><option value="front">Phía trước (kiểm tra nhân vật)</option>',
+    '濃さ<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="下敷きの不透明度">': 'Độ đậm<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="Độ mờ lớp tham chiếu">',
 }
 
 UI = {
@@ -297,6 +304,10 @@ UI = {
     '一括操作の対象に選ぶ': 'Chọn để thao tác hàng loạt',
     "'対象の行を選んでください'": "'Hãy chọn ít nhất một dòng'",
     '`${targets.length} 行に適用しました`': '`Đã áp dụng cho ${targets.length} dòng`',
+    "'確認用（書き出しには入りません）'": "'Chỉ xem trước (không xuất)'",
+    '`下敷きを読み込みました：${f.name}（書き出しには入りません）`': '`Đã tải tham chiếu: ${f.name} (không đưa vào tệp xuất)`',
+    "'この画像・動画は読み込めませんでした'": "'Không tải được ảnh hoặc video này'",
+    "'下敷きを消しました'": "'Đã xóa lớp tham chiếu'",
     "'追加分2の演出：使う'": "'Hiệu ứng mới 2: bật'",
     "'追加分2の演出：使わない'": "'Hiệu ứng mới 2: tắt'",
     "{ name: '追加分2', badge: '追2' }": "{ name: 'Mới 2', badge: 'E2' }",

@@ -187,11 +187,20 @@ BODY = {
     'このカットをシャッフル': 'Shuffle this cut',
     'このカットをおまかせ': 'Randomise this cut',
     'このカットをおまかせ': 'Randomize this cut',
-
-
+    'title="キャラクター立ち絵や背景動画・画像をプレビューだけに重ねて配置を確認します（書き出す動画・画像には入りません）">下敷き画像・動画': 'title="Overlay a character standing image or background video/image in preview only to check placement (never included in exported video/images)">Reference image / video',
+    '確認用（書き出しには入りません）': 'Preview only (not exported)',
+    'aria-label="下敷きを消す"': 'aria-label="Remove reference"',
+    '<input type="checkbox" class="ref-show" checked> 表示': '<input type="checkbox" class="ref-show" checked> Show',
+    'aria-label="下敷きの重ね方"': 'aria-label="Reference layer order"',
+    '<option value="back">後ろに敷く（透過確認）</option><option value="front">手前に重ねる（立ち絵確認）</option>': '<option value="back">Behind lyrics (transparent preview)</option><option value="front">In front (character check)</option>',
+    '濃さ<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="下敷きの不透明度">': 'Opacity<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="Reference opacity">',
 }
 
 UI = {
+    "'確認用（書き出しには入りません）'": "'Preview only (not exported)'",
+    '`下敷きを読み込みました：${f.name}（書き出しには入りません）`': '`Reference loaded: ${f.name} (preview only, not exported)`',
+    "'この画像・動画は読み込めませんでした'": "'Could not load this image or video'",
+    "'下敷きを消しました'": "'Reference cleared'",
     "'追加分2の演出：使う'": "'Extra effects 2: on'",
     "'追加分2の演出：使わない'": "'Extra effects 2: off'",
     "{ name: '追加分2', badge: '追2' }": "{ name: 'Extra 2', badge: 'E2' }",

@@ -391,6 +391,10 @@ button.small.primary { padding: 4px 12px; }
 .unify-box { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .center-dir { gap: 6px; margin: -2px 0 8px 26px; font-size: 12px; }
 .center-dir select { width: auto; }
+.ref-box { margin: 8px 0; padding: 7px 9px; border: 1px dashed var(--line2, #2e303c); border-radius: 6px; font-size: 12px; }
+.ref-box .ref-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.ref-box .ref-mode { width: auto; padding: 3px 6px; font-size: 12px; }
+.ref-box .ref-alpha { width: 72px; }
 
 /* ================= スマホ mode (#app.is-mobile) =================
    one column: sticky header with おまかせ, the preview right under it, then folding sections */
