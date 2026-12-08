@@ -39,6 +39,7 @@ const LYRICS = [
   '*透明*なままじゃ終われない!',
   '',
   '朝焼けのまま|asayake',
+  '[間奏 5]',
   'ねえ、まだ間に合うかな',
   'きっと届くよ',
   'Good night, またね',
@@ -64,8 +65,8 @@ for (const cfg of [
   const nLines = basePlan.lines.length;
 
   for (let li = 0; li < nLines; li++) {
-    if (basePlan.lines[li].interlude) continue;
-    // 1. Local reroll of line li must NEVER alter any other line j !== li
+    const isInter = !!basePlan.lines[li].interlude;
+    // 1. Local reroll of line li (including [間奏]) must NEVER alter any other line j !== li
     let changedSelf = false;
     for (let r = 1; r <= 4; r++) {
       const p2 = JSON.parse(JSON.stringify(baseProj));
@@ -82,9 +83,9 @@ for (const cfg of [
     if (!changedSelf) fail(`${cfg.label} reroll on line ${li} never changed line ${li}`);
 
     // 2. Locking line li must change ZERO lines (including line li itself and all lines after it)
-    const snap = J.lineSnapshot(basePlan, li);
+    const snap = isInter ? J.interludeSnapshot(basePlan, li) : J.lineSnapshot(basePlan, li);
     const pLock = JSON.parse(JSON.stringify(baseProj));
-    pLock.overrides = { [li]: { lock: true, lockedSeed: basePlan.lines[li].seed, lockedCuts: snap } };
+    pLock.overrides = { [li]: isInter ? { lock: true, lockedInter: snap } : { lock: true, lockedSeed: basePlan.lines[li].seed, lockedCuts: snap } };
     const lockPlan = J.plan(pLock, null);
     for (let j = 0; j < nLines; j++) {
       if (cutsForLine(lockPlan, j) !== cutsForLine(basePlan, j)) {
@@ -92,18 +93,34 @@ for (const cfg of [
       }
     }
 
-    // 3. Shuffling global seed keeps locked line li intact; unlocking with keptCuts keeps every line intact at unlock time
+    // 3. Shuffling global seed keeps locked line li intact; unlocking with keptCuts / keptInter keeps every line intact at unlock time
     const pShuf = JSON.parse(JSON.stringify(pLock));
     pShuf.seed = 987654321;
     const shufPlan = J.plan(pShuf, null);
     const pUnlock = JSON.parse(JSON.stringify(pShuf));
-    pUnlock.overrides = { [li]: { keptCuts: snap } };
+    pUnlock.overrides = { [li]: isInter ? { keptInter: snap } : { keptCuts: snap } };
     const unlockPlan = J.plan(pUnlock, null);
     for (let j = 0; j < nLines; j++) {
       if (cutsForLine(unlockPlan, j) !== cutsForLine(shufPlan, j)) {
         fail(`${cfg.label} unlocking line ${li} after shuffle mutated line ${j}`);
       }
     }
+  }
+  // Title card reroll & lock must never alter any lyric/interlude line
+  {
+    const pT = Object.assign(JSON.parse(JSON.stringify(baseProj)), { timing: { offset: 1.8 } });
+    const tBase = J.plan(pT, null);
+    const tSnap = J.titleSnapshot(tBase);
+    if (!tSnap) fail(`${cfg.label} expected title card when offset=1.8`);
+    const pTRoll = JSON.parse(JSON.stringify(pT));
+    pTRoll.overrides = { title: { reroll: 2 } };
+    const tRollPlan = J.plan(pTRoll, null);
+    for (let j = 0; j < nLines; j++) if (cutsForLine(tRollPlan, j) !== cutsForLine(tBase, j)) fail(`${cfg.label} title reroll mutated line ${j}`);
+    const pTLock = JSON.parse(JSON.stringify(pT));
+    pTLock.overrides = { title: { lock: true, lockedCut: tSnap } };
+    pTLock.seed = 135792468;
+    const tLockShuf = J.plan(pTLock, null);
+    if (JSON.stringify(J.titleSnapshot(tLockShuf)) !== JSON.stringify(tSnap)) fail(`${cfg.label} title lock did not preserve title card across seed change`);
   }
 }
 

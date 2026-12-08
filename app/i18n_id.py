@@ -41,6 +41,17 @@ STYLES = {
 }
 
 BODY = {
+    'aria-label="一括操作の対象"': 'aria-label="Target aksi massal"',
+    '選択した行': 'Baris dipilih',
+    '今のパート': 'Bagian ini',
+    'すべての行': 'Semua baris',
+    '全選択': 'Pilih semua',
+    'aria-label="カット数を一括変更"': 'aria-label="Ubah jumlah cut massal"',
+    '一括カット数…': 'Cut massal…',
+    '<option value="0">カット 自動</option><option value="1">カット 1</option><option value="2">カット 2</option><option value="3">カット 3</option><option value="4">カット 4</option><option value="5">カット 5</option><option value="6">カット 6</option>': '<option value="0">Cut: otomatis</option><option value="1">Cut: 1</option><option value="2">Cut: 2</option><option value="3">Cut: 3</option><option value="4">Cut: 4</option><option value="5">Cut: 5</option><option value="6">Cut: 6</option>',
+    '一括再抽選': 'Acak ulang',
+    '一括ロック': 'Kunci',
+    'ロック解除': 'Buka kunci',
     '追加分2の演出も使う': 'Sertakan efek baru 2',
     '<small>v0.12 で追加した部品（「追2」印）。文字PV系・キネティック・ホラー・和風の新しい部品は、それぞれのスイッチもオンのときに使います</small>': '<small>Komponen yang ditambahkan di v0.12 (bertanda E2). Komponen tipografi, kinetik, horor, dan motif Jepang yang baru hanya dipakai bila sakelarnya sendiri juga menyala</small>',
     'title="LRC ファイル（タイムスタンプ付きの歌詞）や字幕ファイル（SRT / VTT）を読み込み、今の歌詞と置き換えます（「元に戻す」で戻せます）。ファイルを画面にドロップしても読み込めます">LRC / SRT を読み込む': 'title="Muat file LRC (lirik dengan cap waktu) atau subtitle (SRT / VTT) untuk mengganti lirik sekarang (Urungkan mengembalikannya). File juga bisa dijatuhkan ke jendela">Muat LRC / SRT',
@@ -209,6 +220,20 @@ BODY = {
 }
 
 UI = {
+    'コピーする項目': 'Properti yang disalin',
+    '動き一式': 'Gerak lengkap',
+    '登場・退場': 'Masuk & keluar',
+    '適用する範囲': 'Cakupan target',
+    '今のパート': 'Bagian ini',
+    '選択した行': 'Baris dipilih',
+    '<option value="line">この行</option>': '<option value="line">Baris ini</option>',
+    'すべての行': 'Semua baris',
+    '他へ適用': 'Terapkan',
+    "'〔タイトル〕'": "'[Judul] '",
+    '一括操作の対象に選ぶ（Shift+クリックで範囲選択）': 'Pilih untuk aksi massal (Shift+klik untuk rentang)',
+    '一括操作の対象に選ぶ': 'Pilih untuk aksi massal',
+    "'対象の行を選んでください'": "'Pilih setidaknya satu baris'",
+    '`${targets.length} 行に適用しました`': '`Diterapkan ke ${targets.length} baris`',
     "'追加分2の演出：使う'": "'Efek baru 2: aktif'",
     "'追加分2の演出：使わない'": "'Efek baru 2: nonaktif'",
     "{ name: '追加分2', badge: '追2' }": "{ name: 'Baru 2', badge: 'E2' }",

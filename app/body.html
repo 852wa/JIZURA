@@ -80,6 +80,14 @@
 
       <div class="sec">
         <div class="sec-h"><h2>行とカット</h2><span id="linesInfo" class="muted mono"></span></div>
+        <div id="batchBar" class="batch-bar pro-only">
+          <select id="batchScope" aria-label="一括操作の対象"><option value="sel">選択した行</option><option value="part">今のパート</option><option value="all">すべての行</option></select>
+          <button type="button" id="batchSelAll" class="ghost small">全選択</button>
+          <select id="batchCuts" aria-label="カット数を一括変更"><option value="">一括カット数…</option><option value="0">カット 自動</option><option value="1">カット 1</option><option value="2">カット 2</option><option value="3">カット 3</option><option value="4">カット 4</option><option value="5">カット 5</option><option value="6">カット 6</option></select>
+          <button type="button" id="batchReroll" class="ghost small">一括再抽選</button>
+          <button type="button" id="batchLock" class="ghost small">一括ロック</button>
+          <button type="button" id="batchUnlock" class="ghost small">ロック解除</button>
+        </div>
         <ol id="lineList"></ol>
       </div>
     </section>

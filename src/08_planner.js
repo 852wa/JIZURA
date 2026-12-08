@@ -336,11 +336,32 @@ J.plan = (project, audio) => {
   const addEvent = (t, type, amp, dur) => plan.events.push({ t, type, amp, dur });
   const evOwner = new WeakMap(); Object.defineProperty(plan, 'evOwner', { value: evOwner });
 
-  // title card
+  // title card (supports isolated reroll & lock via project.overrides.title without shifting any lyric line)
   const firstStart = tm.starts.length ? tm.starts[0] : 0;
   if (title && firstStart >= 1.1) {
-    const rng = J.rng(J.h(project.seed, 999));
-    plan.cuts.push(makeCut({ text: title, note: artist, lineText: title, line: -1, start: 0.1, end: firstStart - 0.04, layout: 'title', enter: rng.pick(['blur', 'type', 'wipe', 'assemble']), exit: rng.pick(['blur', 'drift', 'wipe']), hold: 'still', params: J.LAYOUTS.title.plan(rng, {}, st), decor: [], scheme: 0, seed: J.h(project.seed, 999, 1) }));
+    const tov = (project.overrides && project.overrides.title) || {};
+    const tSnap = tov.lock && tov.lockedCut ? tov.lockedCut : (!tov.lock && tov.keptCut ? tov.keptCut : null);
+    if (tSnap) {
+      plan.cuts.push(makeCut({ text: title, note: artist, lineText: title, line: -1, start: 0.1, end: firstStart - 0.04, layout: 'title',
+        enter: J.ENTER[tSnap.enter] ? tSnap.enter : 'blur', exit: J.EXIT[tSnap.exit] ? tSnap.exit : 'blur', hold: J.HOLD[tSnap.hold] ? tSnap.hold : 'still',
+        params: tSnap.params || J.LAYOUTS.title.plan(J.rng(J.h(project.seed, 999)), {}, st),
+        decor: (tSnap.decor || []).filter(d => J.DECOR[d.id]), cam: J.CAMERA[tSnap.cam] ? tSnap.cam : 'push', camP: tSnap.camP || {},
+        scheme: (tSnap.scheme | 0) % Math.max(1, nSchemes), seed: tSnap.seed || J.h(project.seed, 999, 1) }));
+    } else if ((tov.reroll | 0) > 0) {
+      const trng = J.rng(J.h(project.seed, 999, tov.reroll | 0, 77));
+      const tCam = trng.pick(['push', 'dollyIn', 'pullOut', 'floatNoise'].filter(k => J.CAMERA[k]));
+      plan.cuts.push(makeCut({ text: title, note: artist, lineText: title, line: -1, start: 0.1, end: firstStart - 0.04, layout: 'title',
+        enter: trng.pick(['blur', 'type', 'wipe', 'assemble', 'zoom', 'pop'].filter(k => J.ENTER[k])),
+        exit: trng.pick(['blur', 'drift', 'wipe', 'shrink'].filter(k => J.EXIT[k])),
+        hold: trng.pick(['still', 'drift', 'breathe'].filter(k => J.HOLD[k])),
+        params: J.LAYOUTS.title.plan(trng, {}, st),
+        decor: trng.chance(0.45) ? pickDecor(trng, st, en, fx, 'title', []) : [],
+        cam: tCam || 'push', camP: tCam && J.CAMERA[tCam].plan ? J.CAMERA[tCam].plan(trng, st) : {},
+        scheme: nSchemes > 1 ? trng.int(0, nSchemes - 1) : 0, seed: J.h(project.seed, 999, tov.reroll | 0, 1) }));
+    } else {
+      const rng = J.rng(J.h(project.seed, 999));
+      plan.cuts.push(makeCut({ text: title, note: artist, lineText: title, line: -1, start: 0.1, end: firstStart - 0.04, layout: 'title', enter: rng.pick(['blur', 'type', 'wipe', 'assemble']), exit: rng.pick(['blur', 'drift', 'wipe']), hold: 'still', params: J.LAYOUTS.title.plan(rng, {}, st), decor: [], scheme: 0, seed: J.h(project.seed, 999, 1) }));
+    }
   }
 
   // 統一感: sections, repeated lines, キメ lines and the per-section palettes (see makeUnify below)
@@ -350,17 +371,55 @@ J.plan = (project, audio) => {
     const ov = (project.overrides || {})[li] || {};
     const baseSeed = J.h(project.seed, li + 1, ov.seed | 0);
     if (ln.interlude) {                                    // [間奏]: background, decorations and screen effects only
-      const rng = J.rng(baseSeed);
-      plan.lines.push({ index: li, src: ln.src, lrc: ln.lrc, text: '', interlude: true, secs: ln.secs, start: s, end: e, visEnd: e, note: null, impact: false, emph: [], chunks: [], seed: baseSeed });
-      const bg = ov.bg && J.BG[ov.bg] ? ov.bg : pickBg(rng, st, en, fx, bgHistory); bgHistory.push(bg);
-      const dur = e - s, showTitle = dur >= 6 && !!(title || artist);
-      plan.cuts.push(makeCut({ text: '', lineText: '', line: li, start: s, end: e, layout: 'interlude', enter: 'blur', exit: 'blur', hold: 'still', inDur: 0.4, outDur: 0.4,
-        params: { variant: 'quiet', showTitle, titleText: showTitle ? [title, artist].filter(Boolean).join('  /  ') : '' }, decor: Array.isArray(ov.decor) ? ov.decor.filter(id => J.DECOR[id]).map(id => decorParams(rng, id)) : pickDecor(rng, st, en, Object.assign({}, fx, { decor: Math.max(0.6, fx.decor) }), 'interlude', history),
-        scheme: schemeIdx, seed: J.h(baseSeed, 405), bg, bgP: J.BG[bg] && J.BG[bg].plan ? J.BG[bg].plan(rng, st) : {}, cam: 'push', camP: {} }));
-      if (en.fx == null || en.fx.chroma !== false) addEvent(s, 'chroma', 1 + fx.chroma, 0.25);
-      for (let t = s + 1.2; t < e - 0.8; t += J.clamp(dur / 4, 1.6, 3.2)) {          // a few effect accents so a long interlude keeps moving
-        const pick = pickFx(rng, st, en, fx, false, fxHistory, 'mid');
-        if (pick) { const D2 = J.FXE[pick]; addEvent(t, pick, (D2.amp || 1) * 0.6, (D2.dur || 3) / 24); fxHistory.push(pick); }
+      const iSnap = ov.lock && ov.lockedInter ? ov.lockedInter : (!ov.lock && ov.keptInter ? ov.keptInter : null);
+      const iReroll = !ov.lock && !iSnap && (ov.reroll | 0) > 0;
+      const iSeed = iReroll ? J.h(project.seed, li + 1, ov.reroll | 0, 992) : baseSeed;
+      plan.lines.push({ index: li, src: ln.src, lrc: ln.lrc, text: '', interlude: true, secs: ln.secs, gapBefore: !!ln.gapBefore, start: s, end: e, visEnd: e, note: null, impact: false, emph: [], chunks: [], seed: iSeed });
+      const runInter = (seedVal, snapObj, localRoll) => {
+        const rng = J.rng(seedVal);
+        const dur = e - s, showTitle = dur >= 6 && !!(title || artist);
+        let bg = ov.bg && J.BG[ov.bg] ? ov.bg : pickBg(rng, st, en, fx, bgHistory); bgHistory.push(bg);
+        let decor = Array.isArray(ov.decor) ? ov.decor.filter(id => J.DECOR[id]).map(id => decorParams(rng, id)) : pickDecor(rng, st, en, Object.assign({}, fx, { decor: Math.max(0.6, fx.decor) }), 'interlude', history);
+        let bgP = J.BG[bg] && J.BG[bg].plan ? J.BG[bg].plan(rng, st) : {};
+        let sch = localRoll && nSchemes > 1 ? rng.int(0, nSchemes - 1) : schemeIdx;
+        let cam = localRoll ? pickCam(rng, st, en, fx, J.LAYOUTS.interlude, false, history) : 'push';
+        let camP = cam !== 'push' && J.CAMERA[cam] && J.CAMERA[cam].plan ? J.CAMERA[cam].plan(rng, st) : {};
+        let cSeed = J.h(seedVal, 405);
+        if (snapObj) {
+          bg = snapObj.bg && J.BG[snapObj.bg] ? snapObj.bg : 'none'; bgP = snapObj.bgP || {};
+          decor = (snapObj.decor || []).filter(d => J.DECOR[d.id]);
+          sch = (snapObj.scheme | 0) % Math.max(1, nSchemes);
+          cam = snapObj.cam && J.CAMERA[snapObj.cam] ? snapObj.cam : 'push'; camP = snapObj.camP || {};
+          cSeed = snapObj.seed || cSeed;
+        }
+        const icut = makeCut({ text: '', lineText: '', line: li, start: s, end: e, layout: 'interlude', enter: 'blur', exit: 'blur', hold: 'still', inDur: 0.4, outDur: 0.4,
+          params: { variant: 'quiet', showTitle, titleText: showTitle ? [title, artist].filter(Boolean).join('  /  ') : '' }, decor,
+          scheme: sch, seed: cSeed, bg, bgP, cam, camP });
+        plan.cuts.push(icut);
+        const evM = plan.events.length;
+        if (snapObj && Array.isArray(snapObj.events)) {
+          for (const ev of snapObj.events) plan.events.push({ t: s + ev.dt, type: ev.type, amp: ev.amp, dur: ev.dur });
+        } else {
+          if (en.fx == null || en.fx.chroma !== false) addEvent(s, 'chroma', 1 + fx.chroma, 0.25);
+          for (let t = s + 1.2; t < e - 0.8; t += J.clamp(dur / 4, 1.6, 3.2)) {
+            const pick = pickFx(rng, st, en, fx, false, fxHistory, 'mid');
+            if (pick) { const D2 = J.FXE[pick]; addEvent(t, pick, (D2.amp || 1) * 0.6, (D2.dur || 3) / 24); fxHistory.push(pick); }
+          }
+        }
+        for (let q = evM; q < plan.events.length; q++) evOwner.set(plan.events[q], icut);
+      };
+      if (!iSnap && !iReroll) {
+        runInter(baseSeed, null, false);
+      } else {
+        const bgSaved = bgHistory.slice(), fxSaved = fxHistory.slice(), cM = plan.cuts.length, eM = plan.events.length;
+        runInter(baseSeed, null, false);
+        const bgPost = bgHistory.slice(), fxPost = fxHistory.slice();
+        plan.cuts.length = cM; plan.events.length = eM;
+        bgHistory.length = 0; bgHistory.push(...bgSaved);
+        fxHistory.length = 0; fxHistory.push(...fxSaved);
+        runInter(iSeed, iSnap, iReroll);
+        bgHistory.length = 0; bgHistory.push(...bgPost);
+        fxHistory.length = 0; fxHistory.push(...fxPost);
       }
       return;
     }
@@ -371,7 +430,7 @@ J.plan = (project, audio) => {
     const snapCuts = ov.lock && validSnap(ov.lockedCuts) ? ov.lockedCuts : (!ov.lock && validSnap(ov.keptCuts) ? ov.keptCuts : null);
     const hasLocalReroll = !ov.lock && !snapCuts && (ov.reroll | 0) > 0;
     const activeSeed = snapCuts && ov.lockedSeed != null ? ov.lockedSeed : hasLocalReroll ? J.h(project.seed, li + 1, ov.reroll | 0, 991) : baseSeed;
-    plan.lines.push({ index: li, src: ln.src, lrc: ln.lrc, text: ln.text, start: s, end: e, visEnd, note: ln.note, impact: ln.impact, emph: ln.emph, chunks: null, seed: activeSeed });
+    plan.lines.push({ index: li, src: ln.src, lrc: ln.lrc, text: ln.text, gapBefore: !!ln.gapBefore, start: s, end: e, visEnd, note: ln.note, impact: ln.impact, emph: ln.emph, chunks: null, seed: activeSeed });
     const chunks = ln.manual || (plan.lang === 'en' ? J.phraseChunks(J.chunkText(ln.text)) : J.chunkText(ln.text));
     plan.lines[li].chunks = chunks;
     const L = J.lerp(1.3, 0.5, fx.density);
@@ -849,6 +908,18 @@ J.lineSnapshot = (plan, li) => {
     if (k >= 0) S[k].events.push({ dt: +(e.t - cuts[k].start).toFixed(4), type: e.type, amp: e.amp, dur: e.dur });
   }
   return S;
+};
+J.titleSnapshot = (plan) => {
+  const c = plan.cuts.find(x => x.layout === 'title' && x.line === -1);
+  if (!c) return null;
+  return JSON.parse(JSON.stringify({ enter: c.enter, exit: c.exit, hold: c.hold, params: c.params, decor: c.decor, cam: c.cam, camP: c.camP, scheme: c.scheme, seed: c.seed }));
+};
+J.interludeSnapshot = (plan, li) => {
+  const c = plan.cuts.find(x => x.layout === 'interlude' && x.line === li);
+  if (!c) return null;
+  const evs = [];
+  for (const e of plan.events) if (plan.evOwner && plan.evOwner.get(e) === c) evs.push({ dt: +(e.t - c.start).toFixed(4), type: e.type, amp: e.amp, dur: e.dur });
+  return JSON.parse(JSON.stringify({ bg: c.bg, bgP: c.bgP, decor: c.decor, cam: c.cam, camP: c.camP, scheme: c.scheme, seed: c.seed, events: evs }));
 };
 
 /* side bands for 中央を空ける: [a, b] in design pixels. Wide frames: left / right thirds (a little narrower on 21:9);
