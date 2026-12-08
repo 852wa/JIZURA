@@ -691,8 +691,8 @@ function renderLines() {
     q('.txt').addEventListener('click', () => seek(ln.start + 0.001));
     q('.txt').addEventListener('dblclick', () => editLine(li, ln));
     q('.edit').addEventListener('click', () => editLine(li, ln));
-    if (q('.lay')) q('.lay').addEventListener('change', e => { remember(); setOv(i, { layout: e.target.value || undefined }); replan(); commit(); });
-    if (q('.ncut')) q('.ncut').addEventListener('change', e => { remember(); setOv(i, { cuts: +e.target.value || undefined, single: undefined }); replan(); commit(); seek(ln.start + 0.001); });
+    if (q('.lay')) q('.lay').addEventListener('change', e => { remember(); setOv(i, { layout: e.target.value || undefined, keptCuts: undefined }); replan(); commit(); });
+    if (q('.ncut')) q('.ncut').addEventListener('change', e => { remember(); setOv(i, { cuts: +e.target.value || undefined, single: undefined, keptCuts: undefined }); replan(); commit(); seek(ln.start + 0.001); });
     q('.tapfrom').addEventListener('click', () => startTap(i));
     q('.rng').addEventListener('click', e => setExportRange(i, e.shiftKey));
     if (q('.dice')) q('.dice').addEventListener('click', () => rerollLine(i));
@@ -877,20 +877,49 @@ function bindRangeUI() {
     flushSave(); renderLines();
   }));
 }
-/* この行を再抽選 / ロック: each is one step of 前の案 / 次の案, so a reroll can be taken back */
+/* Reroll / lock a single line: uses ov.reroll (isolated per-line RNG) and keptCuts on unlock so other unlocked lines never shift (#47) */
+function clearUnlockedRerolls() {
+  const ov = S.project.overrides || {};
+  for (const [k, o] of Object.entries(ov)) {
+    if (!o || o.lock) continue;
+    delete o.reroll; delete o.keptCuts; delete o.seed;
+    if (!Object.keys(o).length) delete ov[k];
+  }
+}
+function stripQuietCutTech(cur) {
+  if (!cur.cutQuiet || !cur.cutTech) return { cutTech: cur.cutTech, cutLayouts: cur.cutLayouts, cutQuiet: undefined };
+  const ct = {}, cl = Object.assign({}, cur.cutLayouts || {});
+  for (const [k, slot] of Object.entries(cur.cutTech)) {
+    const q = cur.cutQuiet[k] || {}, next = {};
+    for (const [g, v] of Object.entries(slot || {})) { if (!q[g]) next[g] = v; else if (g === 'layout') delete cl[k]; }
+    if (Object.keys(next).length) ct[k] = next;
+  }
+  return { cutTech: Object.keys(ct).length ? ct : undefined, cutLayouts: Object.keys(cl).length ? cl : undefined, cutQuiet: undefined };
+}
+function lineCutSig(plan, i) {
+  return plan.cuts.filter(c => c.line === i && c.utext != null).map(c => [c.layout, c.enter, c.hold, c.exit, c.cam, c.bg, c.treat, c.scheme].join(':')).join('|');
+}
 function rerollLine(i) {
   const ln = S.plan.lines[i]; if (!ln || ln.interlude || S.exporting || S.tap) return;
   const cur = (S.project.overrides || {})[i] || {};
+  const prevSig = lineCutSig(S.plan, i);
   remember();
-  setOv(i, { seed: (cur.seed | 0) + 1, lock: false, lockedSeed: undefined, lockedCuts: undefined });
+  const clean = stripQuietCutTech(cur);
+  let r = (cur.reroll | 0) + 1;
+  for (let tries = 0; tries < 6; tries++, r++) {
+    setOv(i, Object.assign({ reroll: r, lock: false, lockedSeed: undefined, lockedCuts: undefined, keptCuts: undefined }, clean));
+    const cand = J.plan(S.project, audioLike());
+    if (lineCutSig(cand, i) !== prevSig) break;
+  }
   replan(); commit(); seek(S.plan.lines[i].start + 0.001);
 }
 function toggleLineLock(i) {
   const ln = S.plan.lines[i]; if (!ln || ln.interlude || S.exporting || S.tap) return;
   const cur = (S.project.overrides || {})[i] || {};
   remember();
-  if (cur.lock) setOv(i, { lock: false, lockedSeed: undefined, lockedCuts: undefined });
-  else setOv(i, { lock: true, lockedSeed: ln.seed, lockedCuts: J.lineSnapshot(S.plan, i) || undefined });
+  const snap = J.lineSnapshot(S.plan, i) || undefined;
+  if (cur.lock) setOv(i, { lock: false, lockedSeed: undefined, lockedCuts: undefined, keptCuts: cur.lockedCuts || snap });
+  else setOv(i, { lock: true, lockedSeed: ln.seed, lockedCuts: snap, keptCuts: undefined });
   replan(); commit();
 }
 // the lyric line under the playhead (-1: title card or none)
@@ -1159,6 +1188,7 @@ function rerollPart(part) {
     restoreEnabled(keepE); restoreParams(keepP);
     msg = `雰囲気：${J.MOODS[r.mood].name}`;
   } else if (part === 'cut') {
+    clearUnlockedRerolls();
     P.seed = (Math.random() * 1e9) | 0;
     msg = '構成：レイアウトと動きを再抽選';
   }
@@ -1646,7 +1676,7 @@ function bind() {
     S.loop = LOOP_CYCLE[(i < 0 ? 0 : i + 1) % LOOP_CYCLE.length];
     syncLoopBtn(); S.need = true;
   });
-  $('btnShuffle').addEventListener('click', () => { remember(); S.project.seed = (Math.random() * 1e9) | 0; $('seed').value = S.project.seed; replan(); commit(); });
+  $('btnShuffle').addEventListener('click', () => { remember(); clearUnlockedRerolls(); S.project.seed = (Math.random() * 1e9) | 0; $('seed').value = S.project.seed; replan(); commit(); });
   const sc = $('scrub');
   sc.addEventListener('input', () => { S.scrubbing = true; seek(sc.value / 10000 * S.plan.duration); });
   sc.addEventListener('change', () => { S.scrubbing = false; });
@@ -1706,8 +1736,8 @@ function bind() {
   $('fxHud').addEventListener('change', e => { S.project.fx.hud = e.target.value; replan(); });
   $('fxHideNo').addEventListener('change', e => { remember(); S.project.fx.hideNo = e.target.checked; replan(); commit(); });
   $('fxHideTime').addEventListener('change', e => { remember(); S.project.fx.hideTime = e.target.checked; replan(); commit(); });
-  $('seed').addEventListener('change', e => { S.project.seed = parseInt(e.target.value, 10) || 0; replan(); });
-  $('btnSeed').addEventListener('click', () => { S.project.seed = (Math.random() * 1e9) | 0; $('seed').value = S.project.seed; replan(); });
+  $('seed').addEventListener('change', e => { clearUnlockedRerolls(); S.project.seed = parseInt(e.target.value, 10) || 0; replan(); });
+  $('btnSeed').addEventListener('click', () => { remember(); clearUnlockedRerolls(); S.project.seed = (Math.random() * 1e9) | 0; $('seed').value = S.project.seed; replan(); commit(); });
   const colorToggle = (flag, keys) => e => {
     remember();
     const c = S.project.colors; c[flag] = e.target.checked;
