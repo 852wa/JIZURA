@@ -168,10 +168,17 @@ button.chip { cursor: pointer; font: inherit; }
 button.chip:hover { border-color: var(--amber); color: var(--text); }
 button.chip.is-forced { border-color: var(--amber); }
 button.chip[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); }
-.cut-pick { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 8px; max-height: min(42vh, 420px); overflow: auto; }
-.cut-pick-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; position: sticky; top: 0; background: var(--panel); z-index: 1; padding-bottom: 4px; }
+.cut-pick { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 8px; max-height: min(46vh, 460px); overflow: auto; }
+.cut-pick-top { position: sticky; top: -8px; background: var(--panel); z-index: 2; padding: 4px 0 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.cut-pick-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .cut-pick-h strong { font-size: 12px; }
 .cut-pick-h .muted { flex: 1; font-size: 11px; }
+.cut-pick-h #cutPickCount { flex: 0 0 auto; }
+.cut-pick-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cut-pick-f input[type="text"] { flex: 1 1 160px; min-width: 120px; padding: 4px 8px; font-size: 12px; }
+.cut-pick-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.cut-pick-tags button { padding: 2px 7px; font-size: 11px; border-radius: 999px; }
+.cut-pick-tags button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); background: rgba(245, 165, 12, 0.14); }
 .cut-pick .tech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; padding: 0; min-height: 96px; }
 .cut-pick .tcard { cursor: pointer; width: 100%; text-align: left; }
 .cut-pick .tcard.is-on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }

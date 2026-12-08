@@ -310,7 +310,10 @@ function seek(t) {
 /* ---------------- timeline ---------------- */
 // zoomable view: [TL.off, TL.off + D / TL.z] seconds; line starts are draggable handles in the top band
 const layoutHue = k => (J.LAYOUT_ORDER.indexOf(k) * 37 + 30) % 360;
-const TL = { z: 1, off: 0, hover: -1, drag: -1 };
+const TL = { z: 1, off: 0, hover: -1, drag: -1, hoverCut: null, dragCut: null };
+function lyricLineCuts(li) {
+  return S.plan.cuts.filter(c => c.line === li && J.LAYOUTS[c.layout] && !J.LAYOUTS[c.layout].special);
+}
 function tlView() {
   const D = Math.max(0.001, S.plan.duration), vd = D / TL.z;
   TL.off = J.clamp(TL.off, 0, Math.max(0, D - vd));
@@ -334,7 +337,7 @@ function drawTimeline() {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   let { D, vd, off } = tlView();
   // follow the playhead while playing (zoomed in)
-  if (TL.z > 1 && S.playing && TL.drag < 0 && (S.t < off || S.t > off + vd * 0.92)) { TL.off = S.t - vd * 0.1; ({ D, vd, off } = tlView()); }
+  if (TL.z > 1 && S.playing && TL.drag < 0 && !TL.dragCut && (S.t < off || S.t > off + vd * 0.92)) { TL.off = S.t - vd * 0.1; ({ D, vd, off } = tlView()); }
   const x = c.getContext('2d'), X = t => (t - off) / vd * w, T = px => off + px / w * vd;
   x.fillStyle = '#131316'; x.fillRect(0, 0, w, h);
   if (S.audio && S.audio.peaks) {
@@ -358,6 +361,25 @@ function drawTimeline() {
       x.fillStyle = 'rgba(236,231,225,0.85)'; x.font = `${10 * dpr}px ${getComputedStyle(document.body).getPropertyValue('--mono') || 'monospace'}`;
       x.save(); x.beginPath(); x.rect(x0, top, x1 - x0 - 3, bot - top); x.clip();
       x.fillText(TL.z > 3 && cut.text ? cut.text : ((J.LAYOUTS[cut.layout] || {}).name || cut.layout), x0 + 5 * dpr, top + 13 * dpr); x.restore();
+    }
+  }
+  // intra-line cut boundary handles (k >= 1): draggable inside the cut band without moving the line's start/end
+  const OV = S.project.overrides || {};
+  for (const ln of S.plan.lines) {
+    if (ln.interlude) continue;
+    const lc = lyricLineCuts(ln.index), ct = (OV[ln.index] && OV[ln.index].cutTime) || {};
+    for (let k = 1; k < lc.length; k++) {
+      const cx = X(lc[k].start);
+      if (cx < -10 * dpr || cx > w + 10 * dpr) continue;
+      const act = (TL.dragCut && TL.dragCut.line === ln.index && TL.dragCut.k === k) || (TL.hoverCut && TL.hoverCut.line === ln.index && TL.hoverCut.k === k);
+      const man = ct[k] != null;
+      if (act || man) {
+        x.fillStyle = act ? '#f5a50c' : '#6fb7c8';
+        x.fillRect(cx - dpr, top, 2.5 * dpr, bot - top);
+      }
+      const my = (top + bot) * 0.5, r2 = (act ? 4.2 : 3) * dpr;
+      x.fillStyle = act ? '#f5a50c' : man ? '#6fb7c8' : 'rgba(236,231,225,0.65)';
+      x.beginPath(); x.moveTo(cx, my - r2); x.lineTo(cx + r2, my); x.lineTo(cx, my + r2); x.lineTo(cx - r2, my); x.closePath(); x.fill();
     }
   }
   x.font = `${10 * dpr}px monospace`;
@@ -391,10 +413,45 @@ function timelineSeek(ev) { seek(tlTime(ev)); }
 /* the line whose start handle is under the pointer (top band, ±7px) */
 function tlHandleAt(ev) {
   const c = $('timeline'), r = c.getBoundingClientRect(), { vd, off } = tlView();
-  if (ev.clientY - r.top > r.height * 0.45) return -1;
+  if (ev.clientY - r.top > r.height * 0.35) return -1;
   let best = -1, bd = 8;
   for (const ln of S.plan.lines) { const d = Math.abs((ln.start - off) / vd * r.width - (ev.clientX - r.left)); if (d < bd) { bd = d; best = ln.index; } }
   return best;
+}
+/* intra-line cut boundary handle under the pointer (cut band, ±7px, k >= 1) */
+function tlCutHandleAt(ev) {
+  const c = $('timeline'), r = c.getBoundingClientRect(), { vd, off } = tlView();
+  const ry = ev.clientY - r.top;
+  if (ry < r.height * 0.28 || ry > r.height - 6) return null;
+  let best = null, bd = 7.5;
+  for (const ln of S.plan.lines) {
+    if (ln.interlude) continue;
+    const lc = lyricLineCuts(ln.index);
+    for (let k = 1; k < lc.length; k++) {
+      const d = Math.abs((lc[k].start - off) / vd * r.width - (ev.clientX - r.left));
+      if (d < bd) { bd = d; best = { line: ln.index, k }; }
+    }
+  }
+  return best;
+}
+function tlCutDragTo(h, ev) {
+  const ln = S.plan.lines[h.line]; if (!ln || ln.interlude) return;
+  const lc = lyricLineCuts(h.line); if (h.k < 1 || h.k >= lc.length) return;
+  let t = tlTime(ev);
+  if (!ev.shiftKey && S.plan.beats && S.plan.beats.length) {
+    let bt = null, bd = 0.12; for (const b of S.plan.beats) { const d = Math.abs(b - t); if (d < bd) { bd = d; bt = b; } if (b > t + 0.2) break; }
+    if (bt != null) t = bt;
+  }
+  const ct = Object.assign({}, ((S.project.overrides || {})[h.line] || {}).cutTime || {});
+  // pin sibling cut boundaries of this line so only cut k-1 and cut k exchange duration
+  for (let j = 1; j < lc.length; j++) if (j !== h.k && ct[j] == null) ct[j] = +Math.max(0, lc[j].start - ln.start).toFixed(3);
+  const prevT = h.k === 1 ? ln.start : (ct[h.k - 1] != null ? ln.start + +ct[h.k - 1] : lc[h.k - 1].start);
+  const nextT = h.k === lc.length - 1 ? ln.visEnd : (ct[h.k + 1] != null ? ln.start + +ct[h.k + 1] : lc[h.k + 1].start);
+  const lo = prevT + 0.22, hi = nextT - 0.22;
+  t = +J.clamp(t, lo, Math.max(lo, hi)).toFixed(3);
+  ct[h.k] = +Math.max(0, t - ln.start).toFixed(3);
+  setOv(h.line, { cutTime: ct });
+  replan(); seek(t + 0.001);
 }
 function tlDragTo(i, ev) {
   let t = tlTime(ev);
@@ -594,12 +651,46 @@ function closeCutPick() {
 function toggleCutPick(g, cut, k) {
   if (S.mode !== 'pro') return;
   if (cutPick.g === g && cutPick.line === cut.line && cutPick.k === k) { closeCutPick(); updateCutInfo(); return; }
+  if (cutPick.g !== g) cutPick.tag = null;
   cutPick.g = g; cutPick.line = cut.line; cutPick.k = k;
   $('cutPick').hidden = false;
-  fillCutPick();
+  fillCutPick(true);
   lastCutIdx = -2; updateCutInfo();
 }
-function fillCutPick() {
+function cutPickMatchTag(def, tag) {
+  if (!tag) return true;
+  if (tag === 'set:wa') return !!def.wa;
+  if (tag === 'set:extra2') return !!(def.x2 || def.set === 'extra2');
+  if (tag.startsWith('set:')) return def.set === tag.slice(4);
+  if (tag.startsWith('mood:')) return Array.isArray(def.tags) && def.tags.includes(tag.slice(5));
+  return true;
+}
+function renderCutPickTags(allItems, tbl) {
+  const box = $('cutPickTags'); if (!box) return;
+  const tags = [];
+  for (const s of ['typo', 'kinetic', 'horror', 'extra2']) {
+    const id = 'set:' + s;
+    if (SET_UI[s] && allItems.some(k => cutPickMatchTag(tbl[k], id))) tags.push([id, SET_UI[s].badge, SET_UI[s].name]);
+  }
+  if (allItems.some(k => tbl[k] && tbl[k].wa)) tags.push(['set:wa', setBadges({ wa: true }).replace(/<[^>]+>/g, ''), '和風の演出']);
+  for (const [m, M] of Object.entries(J.MOODS || {})) {
+    if (m === 'chaos') continue;
+    const id = 'mood:' + m;
+    if (allItems.some(k => cutPickMatchTag(tbl[k], id))) tags.push([id, M.name, M.name]);
+  }
+  box.innerHTML = '';
+  tags.forEach(([id, label, title]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ghost small';
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute('aria-pressed', String(cutPick.tag === id));
+    b.addEventListener('click', () => { cutPick.tag = cutPick.tag === id ? null : id; fillCutPick(); });
+    box.appendChild(b);
+  });
+}
+function fillCutPick(scrollActive) {
   const g = cutPick.g, grid = $('cutPickGrid');
   if (!g || !grid) return;
   const meta = CHIP_GROUPS.find(x => x[0] === g);
@@ -608,8 +699,22 @@ function fillCutPick() {
   const cur = cut ? cutGroupVal(cut, g) : '';
   const forced = cutTechSlot(cutPick.line, cutPick.k)[g];
   const onKey = forced || cur;
+  const tbl = J.registry(g) || {};
+  const allItems = J.order(g).filter(key => tbl[key] && !tbl[key].special);
+  if (cutPick.tag && !allItems.some(key => cutPickMatchTag(tbl[key], cutPick.tag))) cutPick.tag = null;
+  renderCutPickTags(allItems, tbl);
+  const qEl = $('cutPickFilter'), q = (qEl && qEl.value || '').trim().toLowerCase();
+  const items = allItems.filter(key => {
+    const def = tbl[key];
+    if (!cutPickMatchTag(def, cutPick.tag)) return false;
+    if (!q) return true;
+    const hay = [def.name, def.en || '', key, ...((def.tags || []).map(t => (J.MOODS[t] ? J.MOODS[t].name : t)))].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const cnt = $('cutPickCount');
+  if (cnt) cnt.textContent = (q || cutPick.tag) ? `${items.length}/${allItems.length}` : `${allItems.length}`;
   grid.innerHTML = '';
-  if (g === 'decor' || g === 'trans') {
+  if (!q && !cutPick.tag && (g === 'decor' || g === 'trans')) {
     const none = document.createElement('button');
     none.type = 'button';
     none.className = 'tcard' + (forced === 'none' ? ' is-on' : '');
@@ -619,9 +724,9 @@ function fillCutPick() {
   }
   const [W, H] = J.designSize(S.project.aspect || '16:9');
   const th = 80, tw = Math.max(72, Math.round(th * W / H));
-  const items = J.order(g).filter(key => J.registry(g)[key] && !J.registry(g)[key].special);
+  let activeBtn = null;
   items.forEach(key => {
-    const def = J.registry(g)[key];
+    const def = tbl[key];
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'tcard' + (key === onKey ? ' is-on' : '');
@@ -631,9 +736,11 @@ function fillCutPick() {
       setCutTech(cutPick.line, cutPick.k, g, key);
       replan();
     });
+    if (key === onKey) activeBtn = b;
     grid.appendChild(b);
   });
   queueThumbs(grid);
+  if (scrollActive && activeBtn) requestAnimationFrame(() => { try { activeBtn.scrollIntoView({ block: 'nearest' }); } catch (e) {} });
 }
 
 /* ---------------- line list ---------------- */
@@ -1664,8 +1771,9 @@ function bind() {
   $('tapCount').addEventListener('change', () => { saveTapOpts(); $('tapBtn').focus(); });
   $('tapStop').addEventListener('click', () => { pause(); stopTap(); });
   $('btnPlay').addEventListener('click', () => (S.playing ? pause() : play()));
-  const cutPickAuto = $('cutPickAuto'), cutPickClose = $('cutPickClose');
+  const cutPickAuto = $('cutPickAuto'), cutPickClose = $('cutPickClose'), cutPickFilter = $('cutPickFilter');
   if (cutPickClose) cutPickClose.addEventListener('click', () => { closeCutPick(); updateCutInfo(); });
+  if (cutPickFilter) cutPickFilter.addEventListener('input', () => fillCutPick());
   if (cutPickAuto) cutPickAuto.addEventListener('click', () => {
     if (!cutPick.g) return;
     setCutTech(cutPick.line, cutPick.k, cutPick.g, '');
@@ -1684,18 +1792,45 @@ function bind() {
   let drag = false, raf = 0;
   tl.addEventListener('pointerdown', e => {
     tl.setPointerCapture(e.pointerId);
-    const h = S.tap || S.exporting ? -1 : tlHandleAt(e);
-    if (h >= 0) { pushEdit(); TL.drag = h; pause(); tl.style.cursor = 'ew-resize'; return; }
+    if (!S.tap && !S.exporting) {
+      const h = tlHandleAt(e);
+      if (h >= 0) { pushEdit(); TL.drag = h; pause(); tl.style.cursor = 'ew-resize'; return; }
+      const ch = tlCutHandleAt(e);
+      if (ch) { pushEdit(); TL.dragCut = ch; pause(); tl.style.cursor = 'ew-resize'; return; }
+    }
     drag = true; timelineSeek(e);
+  });
+  tl.addEventListener('dblclick', e => {
+    if (S.tap || S.exporting) return;
+    const ch = tlCutHandleAt(e);
+    if (!ch) return;
+    const cur = (S.project.overrides || {})[ch.line] || {};
+    if (!cur.cutTime || cur.cutTime[ch.k] == null) return;
+    pushEdit();
+    const ct = Object.assign({}, cur.cutTime); delete ct[ch.k];
+    setOv(ch.line, { cutTime: Object.keys(ct).length ? ct : undefined });
+    replan();
   });
   tl.addEventListener('pointermove', e => {
     if (TL.drag >= 0) { const ev = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey }; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => tlDragTo(TL.drag, ev)); return; }
+    if (TL.dragCut) { const ev = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey }, hc = TL.dragCut; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => tlCutDragTo(hc, ev)); return; }
     if (drag) { timelineSeek(e); return; }
-    const hv = tlHandleAt(e); if (hv !== TL.hover) { TL.hover = hv; tl.style.cursor = hv >= 0 ? 'ew-resize' : 'pointer'; drawTimeline(); }
+    const hv = tlHandleAt(e), hc = hv >= 0 ? null : tlCutHandleAt(e);
+    const sameCut = (a, b) => (a === b) || !!(a && b && a.line === b.line && a.k === b.k);
+    if (hv !== TL.hover || !sameCut(hc, TL.hoverCut)) {
+      TL.hover = hv; TL.hoverCut = hc;
+      tl.style.cursor = (hv >= 0 || hc) ? 'ew-resize' : 'pointer';
+      drawTimeline();
+    }
   });
-  const endDrag = () => { if (TL.drag >= 0) { TL.drag = -1; flushSave(); renderLines(); drawTimeline(); } drag = false; };
+  const endDrag = () => {
+    if (TL.drag >= 0 || TL.dragCut) { TL.drag = -1; TL.dragCut = null; flushSave(); renderLines(); drawTimeline(); }
+    drag = false;
+  };
   tl.addEventListener('pointerup', endDrag); tl.addEventListener('pointercancel', endDrag);
-  tl.addEventListener('pointerleave', () => { if (TL.hover >= 0 && TL.drag < 0) { TL.hover = -1; drawTimeline(); } });
+  tl.addEventListener('pointerleave', () => {
+    if ((TL.hover >= 0 || TL.hoverCut) && TL.drag < 0 && !TL.dragCut) { TL.hover = -1; TL.hoverCut = null; drawTimeline(); }
+  });
   tl.addEventListener('wheel', e => {
     e.preventDefault();
     const { vd } = tlView();
