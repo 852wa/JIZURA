@@ -114,6 +114,11 @@ button.tap { font: 700 18px/1 var(--mono); letter-spacing: 0.2em; padding: 16px;
 
 /* line list */
 #lineList { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; padding: 5px 6px; border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,0.02); }
+.batch-bar select, .batch-bar button, .cut-copy select, .cut-copy button { font-size: 11px; padding: 2px 6px; }
+.cut-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 4px; }
+.ln .ln-sel { margin: 0 2px; accent-color: var(--amber); cursor: pointer; }
+.ln.is-title { border-style: dashed; border-color: var(--line); }
 .ln { display: grid; grid-template-columns: 22px 66px minmax(0, 1fr); gap: 4px 6px; align-items: center; padding: 6px; border: 1px solid transparent; border-radius: var(--r); }
 .ln:hover { background: var(--raised); }
 .ln.cur { border-color: var(--line2); background: var(--raised); }

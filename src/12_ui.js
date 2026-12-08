@@ -15,7 +15,7 @@ const ICON = {
   range: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3v10M13 3v10"/><path d="M5.5 8h5M8.5 5.5L11 8l-2.5 2.5"/></svg>',
 };
 
-const S = { project: null, plan: null, audio: null, renderer: new J.Renderer(), playing: false, t: 0, t0: 0, loop: 'all', loopHold: null, need: true, exporting: null, tap: null, slow: false, lineEls: [], curLine: -2 };
+const S = { project: null, plan: null, audio: null, renderer: new J.Renderer(), playing: false, t: 0, t0: 0, loop: 'all', loopHold: null, need: true, exporting: null, tap: null, slow: false, lineEls: [], titleEl: null, selLines: new Set(), lastSelLine: -1, copyKind: 'motion', copyScope: 'part', curLine: -2 };
 const LOOP_CYCLE = ['all', 'line', 'cut', false];
 const LOOP_COPY = {
   all:  { ja: 'ループ', en: 'Loop', titleJa: '全体を繰り返し', titleEn: 'Loop the whole piece' },
@@ -597,8 +597,12 @@ function rerollCurrentCut(kind) {
 function updateCutInfo() {
   const cut = J.cutAt(S.plan, S.t);
   const idx = cut ? cut.index : -1;
-  const li = cut ? cut.line : -1;
-  if (li !== S.curLine) { S.lineEls.forEach((el, i) => el.classList.toggle('cur', i === li)); S.curLine = li; followLine(li); }
+  const li = cut ? cut.line : -2;
+  if (li !== S.curLine) {
+    S.lineEls.forEach((el, i) => el.classList.toggle('cur', i === li));
+    if (S.titleEl) S.titleEl.classList.toggle('cur', !!(cut && cut.layout === 'title'));
+    S.curLine = li; followLine(li);
+  }
   if (idx === lastCutIdx) return;
   lastCutIdx = idx;
   // the cut playing now is marked in the line list
@@ -631,10 +635,19 @@ function updateCutInfo() {
   });
   bits.push(`<button type="button" class="ghost small cut-roll" data-roll="shuffle" ${k < 0 ? 'disabled' : ''} title="このカットだけ構成を再抽選">シャッフル</button>`);
   bits.push(`<button type="button" class="ghost small cut-roll accent" data-roll="omakase" ${k < 0 ? 'disabled' : ''} title="このカットだけ手法をランダムに">おまかせ</button>`);
+  if (k >= 0) {
+    bits.push(`<span class="cut-copy"><select id="copyKind" aria-label="コピーする項目"><option value="motion">動き一式</option><option value="cam">カメラ</option><option value="inout">登場・退場</option><option value="layout">レイアウト</option></select>`
+      + `<select id="copyScope" aria-label="適用する範囲"><option value="part">今のパート</option><option value="sel">選択した行</option><option value="line">この行</option><option value="all">すべての行</option></select>`
+      + `<button type="button" id="btnCopyMotion" class="ghost small">他へ適用</button></span>`);
+  }
   el.innerHTML = bits.join('');
   if (k >= 0) {
     el.querySelectorAll('button.chip[data-g]').forEach(b => b.addEventListener('click', () => toggleCutPick(b.dataset.g, cut, k)));
     el.querySelectorAll('button.cut-roll').forEach(b => b.addEventListener('click', () => rerollCurrentCut(b.dataset.roll)));
+    const ck = $('copyKind'), cs = $('copyScope'), cb = $('btnCopyMotion');
+    if (ck) { ck.value = S.copyKind || 'motion'; ck.addEventListener('change', () => { S.copyKind = ck.value; }); }
+    if (cs) { cs.value = S.copyScope || 'part'; cs.addEventListener('change', () => { S.copyScope = cs.value; }); }
+    if (cb) cb.addEventListener('click', () => applyCutMotionToScope(cut));
   }
   followCutPick(cut, k);
 }
@@ -753,8 +766,25 @@ function fillCutPick(scrollActive) {
 
 /* ---------------- line list ---------------- */
 function renderLines() {
-  const ol = $('lineList'); ol.innerHTML = ''; S.lineEls = []; S.curLine = -2;
+  const ol = $('lineList'); ol.innerHTML = ''; S.lineEls = []; S.titleEl = null; S.curLine = -2;
+  for (const idx of [...S.selLines]) if (idx < 0 || idx >= S.plan.lines.length) S.selLines.delete(idx);
   const ov = S.project.overrides, R = exportRangeLines();
+  const titleCut = S.plan.cuts.find(c => c.layout === 'title' && c.line === -1);
+  if (titleCut) {
+    const to = ov.title || {};
+    const tli = document.createElement('li');
+    tli.className = 'ln is-title';
+    tli.innerHTML = `<span class="no">00</span><span class="time mono muted" style="display:inline-block;padding:3px 4px">${titleCut.start.toFixed(2)}</span>`
+      + `<span class="txt" title="${escapeHtml(titleCut.text)}">${escapeHtml('〔タイトル〕' + titleCut.text)}</span>`
+      + `<div class="meta"><span class="cuts"></span><span class="tools">`
+      + `<button class="icon ghost dice" title="この行を再抽選（再生位置の行は D キー）">${ICON.dice}</button>`
+      + `<button class="icon ghost lock" title="この行の構成をロック（再生位置の行は L キー）" aria-pressed="${to.lock ? 'true' : 'false'}">${ICON.lock}</button>`
+      + `</span></div>`;
+    tli.querySelector('.txt').addEventListener('click', () => seek(titleCut.start + 0.001));
+    tli.querySelector('.dice').addEventListener('click', () => rerollTitle());
+    tli.querySelector('.lock').addEventListener('click', () => toggleTitleLock());
+    ol.appendChild(tli); S.titleEl = tli;
+  }
   const layoutOpts = '<option value="">自動</option>' + J.LAYOUT_ORDER.map(k => `<option value="${k}">${J.LAYOUTS[k].name}</option>`).join('');
   // layout menus hold only their current choice until they are used: a long song has hundreds of them
   // (with ~180 options each, building them all made every replan slow)
@@ -782,8 +812,9 @@ function renderLines() {
         ${ln.interlude ? '' : `<select class="lay pro-only" aria-label="レイアウト指定"></select>`}
         <button class="icon ghost tapfrom" title="この行からタップで同期し直す" aria-label="${i + 1}行目からタップ">${ICON.tap}</button>
         <button class="icon ghost rng" title="書き出す範囲にする（Shift+クリックで範囲を広げる）" aria-pressed="${R && i >= R.from && i <= R.to ? 'true' : 'false'}" aria-label="${i + 1}行目を書き出す範囲に">${ICON.range}</button>
-        ${ln.interlude ? '' : `<button class="icon ghost dice" title="この行を再抽選（再生位置の行は D キー）">${ICON.dice}</button>`}
-        ${ln.interlude ? '' : `<button class="icon ghost lock" title="この行の構成をロック（再生位置の行は L キー）" aria-pressed="${o.lock ? 'true' : 'false'}">${ICON.lock}</button>`}
+        <button class="icon ghost dice" title="この行を再抽選（再生位置の行は D キー）">${ICON.dice}</button>
+        <button class="icon ghost lock" title="この行の構成をロック（再生位置の行は L キー）" aria-pressed="${o.lock ? 'true' : 'false'}">${ICON.lock}</button>
+        <input type="checkbox" class="ln-sel pro-only" ${S.selLines.has(i) ? 'checked' : ''} title="一括操作の対象に選ぶ（Shift+クリックで範囲選択）" aria-label="一括操作の対象に選ぶ">
       </span></div>`;
     const q = sel => li.querySelector(sel);
     if (q('.lay')) lazyLay(q('.lay'), o.layout || '');
@@ -820,6 +851,16 @@ function renderLines() {
     q('.rng').addEventListener('click', e => setExportRange(i, e.shiftKey));
     if (q('.dice')) q('.dice').addEventListener('click', () => rerollLine(i));
     if (q('.lock')) q('.lock').addEventListener('click', () => toggleLineLock(i));
+    if (q('.ln-sel')) q('.ln-sel').addEventListener('click', e => {
+      const on = e.target.checked;
+      if (e.shiftKey && S.lastSelLine >= 0) {
+        const a = Math.min(S.lastSelLine, i), b = Math.max(S.lastSelLine, i);
+        for (let j = a; j <= b; j++) { if (on) S.selLines.add(j); else S.selLines.delete(j); if (S.lineEls[j]) { const cb = S.lineEls[j].querySelector('.ln-sel'); if (cb) cb.checked = on; } }
+      } else {
+        if (on) S.selLines.add(i); else S.selLines.delete(i);
+      }
+      S.lastSelLine = i;
+    });
     const cutsEl = q('.cuts');
     S.plan.cuts.filter(c => c.line === i && J.LAYOUTS[c.layout] && !J.LAYOUTS[c.layout].special).forEach((c, k) => {
       const forced = o.cutLayouts && o.cutLayouts[k];
@@ -1005,7 +1046,7 @@ function clearUnlockedRerolls() {
   const ov = S.project.overrides || {};
   for (const [k, o] of Object.entries(ov)) {
     if (!o || o.lock) continue;
-    delete o.reroll; delete o.keptCuts; delete o.seed;
+    delete o.reroll; delete o.keptCuts; delete o.keptInter; delete o.keptCut; delete o.seed;
     if (!Object.keys(o).length) delete ov[k];
   }
 }
@@ -1020,30 +1061,124 @@ function stripQuietCutTech(cur) {
   return { cutTech: Object.keys(ct).length ? ct : undefined, cutLayouts: Object.keys(cl).length ? cl : undefined, cutQuiet: undefined };
 }
 function lineCutSig(plan, i) {
+  const ln = plan.lines[i];
+  if (ln && ln.interlude) return plan.cuts.filter(c => c.line === i).map(c => [c.bg, c.cam, c.scheme, (c.decor || []).map(d => d.id).join('+')].join(':')).join('|');
   return plan.cuts.filter(c => c.line === i && c.utext != null).map(c => [c.layout, c.enter, c.hold, c.exit, c.cam, c.bg, c.treat, c.scheme].join(':')).join('|');
 }
-function rerollLine(i) {
-  const ln = S.plan.lines[i]; if (!ln || ln.interlude || S.exporting || S.tap) return;
+function rerollOneLineNoCommit(i) {
+  const ln = S.plan.lines[i]; if (!ln) return false;
   const cur = (S.project.overrides || {})[i] || {};
   const prevSig = lineCutSig(S.plan, i);
-  remember();
   const clean = stripQuietCutTech(cur);
   let r = (cur.reroll | 0) + 1;
   for (let tries = 0; tries < 6; tries++, r++) {
-    setOv(i, Object.assign({ reroll: r, lock: false, lockedSeed: undefined, lockedCuts: undefined, keptCuts: undefined }, clean));
+    setOv(i, Object.assign({ reroll: r, lock: false, lockedSeed: undefined, lockedCuts: undefined, keptCuts: undefined, lockedInter: undefined, keptInter: undefined }, clean));
     const cand = J.plan(S.project, audioLike());
     if (lineCutSig(cand, i) !== prevSig) break;
   }
+  return true;
+}
+function rerollLine(i) {
+  const ln = S.plan.lines[i]; if (!ln || S.exporting || S.tap) return;
+  remember();
+  rerollOneLineNoCommit(i);
   replan(); commit(); seek(S.plan.lines[i].start + 0.001);
 }
+function setLineLockState(i, wantLock) {
+  const ln = S.plan.lines[i]; if (!ln) return;
+  const cur = (S.project.overrides || {})[i] || {};
+  if (ln.interlude) {
+    const snap = J.interludeSnapshot(S.plan, i) || undefined;
+    if (!wantLock) setOv(i, { lock: false, lockedInter: undefined, keptInter: cur.lockedInter || snap });
+    else setOv(i, { lock: true, lockedInter: snap, keptInter: undefined });
+    return;
+  }
+  const snap = J.lineSnapshot(S.plan, i) || undefined;
+  if (!wantLock) setOv(i, { lock: false, lockedSeed: undefined, lockedCuts: undefined, keptCuts: cur.lockedCuts || snap });
+  else setOv(i, { lock: true, lockedSeed: ln.seed, lockedCuts: snap, keptCuts: undefined });
+}
 function toggleLineLock(i) {
-  const ln = S.plan.lines[i]; if (!ln || ln.interlude || S.exporting || S.tap) return;
+  const ln = S.plan.lines[i]; if (!ln || S.exporting || S.tap) return;
   const cur = (S.project.overrides || {})[i] || {};
   remember();
-  const snap = J.lineSnapshot(S.plan, i) || undefined;
-  if (cur.lock) setOv(i, { lock: false, lockedSeed: undefined, lockedCuts: undefined, keptCuts: cur.lockedCuts || snap });
-  else setOv(i, { lock: true, lockedSeed: ln.seed, lockedCuts: snap, keptCuts: undefined });
+  setLineLockState(i, !cur.lock);
   replan(); commit();
+}
+function rerollTitle() {
+  if (S.exporting || S.tap) return;
+  const tc = S.plan.cuts.find(c => c.layout === 'title' && c.line === -1); if (!tc) return;
+  const cur = (S.project.overrides || {}).title || {};
+  const prevSig = [tc.enter, tc.hold, tc.exit, tc.cam, tc.scheme, JSON.stringify(tc.params)].join(':');
+  remember();
+  let r = (cur.reroll | 0) + 1;
+  for (let tries = 0; tries < 6; tries++, r++) {
+    setOv('title', { reroll: r, lock: false, lockedCut: undefined, keptCut: undefined });
+    const cand = J.plan(S.project, audioLike());
+    const nc = cand.cuts.find(c => c.layout === 'title' && c.line === -1);
+    if (!nc || [nc.enter, nc.hold, nc.exit, nc.cam, nc.scheme, JSON.stringify(nc.params)].join(':') !== prevSig) break;
+  }
+  replan(); commit(); seek(tc.start + 0.001);
+}
+function toggleTitleLock() {
+  if (S.exporting || S.tap) return;
+  const tc = S.plan.cuts.find(c => c.layout === 'title' && c.line === -1); if (!tc) return;
+  const cur = (S.project.overrides || {}).title || {};
+  const snap = J.titleSnapshot(S.plan) || undefined;
+  remember();
+  if (cur.lock) setOv('title', { lock: false, lockedCut: undefined, keptCut: cur.lockedCut || snap });
+  else setOv('title', { lock: true, lockedCut: snap, keptCut: undefined });
+  replan(); commit();
+}
+function sectionLinesOf(refIdx) {
+  const L = S.plan.lines;
+  if (!L.length) return [];
+  let idx = refIdx >= 0 && refIdx < L.length ? refIdx : 0;
+  let s = idx, e = idx;
+  if (L[idx].interlude) return [idx];
+  while (s > 0 && !L[s].gapBefore && !L[s - 1].interlude) s--;
+  while (e + 1 < L.length && !L[e + 1].gapBefore && !L[e + 1].interlude) e++;
+  const out = [];
+  for (let j = s; j <= e; j++) out.push(j);
+  return out;
+}
+function targetLinesForScope(scope, fallbackLine) {
+  const n = S.plan.lines.length;
+  if (scope === 'line') return fallbackLine >= 0 && fallbackLine < n ? [fallbackLine] : [];
+  if (scope === 'all') return S.plan.lines.map((_, i) => i);
+  if (scope === 'part') {
+    const cur = fallbackLine != null && fallbackLine >= 0 ? fallbackLine : lineAtPlayhead();
+    return sectionLinesOf(cur >= 0 ? cur : 0);
+  }
+  return [...S.selLines].filter(i => i >= 0 && i < n).sort((a, b) => a - b);
+}
+function applyCutMotionToScope(cut) {
+  if (!cut || S.exporting || S.tap) return;
+  const kind = ($('copyKind') && $('copyKind').value) || S.copyKind || 'motion';
+  const scope = ($('copyScope') && $('copyScope').value) || S.copyScope || 'part';
+  const targets = targetLinesForScope(scope, cut.line).filter(i => !S.plan.lines[i].interlude);
+  if (!targets.length) { toast('対象の行を選んでください'); return; }
+  const props = kind === 'cam' ? ['cam'] : kind === 'inout' ? ['enter', 'exit'] : kind === 'layout' ? ['layout'] : ['enter', 'hold', 'exit', 'cam'];
+  remember();
+  const patch = { keptCuts: undefined };
+  for (const g of props) patch[g] = cutGroupVal(cut, g);
+  targets.forEach(i => {
+    const cur = Object.assign({}, (S.project.overrides || {})[i] || {});
+    if (cur.lock) return;
+    if (cur.cutTech) {
+      const ct = {};
+      for (const [ck, slot] of Object.entries(cur.cutTech)) {
+        const ns = Object.assign({}, slot);
+        props.forEach(g => delete ns[g]);
+        if (Object.keys(ns).length) ct[ck] = ns;
+      }
+      cur.cutTech = Object.keys(ct).length ? ct : undefined;
+    }
+    if (props.includes('layout')) cur.cutLayouts = undefined;
+    S.project.overrides[i] = cur;
+    setOv(i, patch);
+  });
+  replan(); commit();
+  toast(`${targets.length} 行に適用しました`);
 }
 // the lyric line under the playhead (-1: title card or none)
 function lineAtPlayhead() { const c = J.cutAt(S.plan, S.t); return c && c.line >= 0 ? c.line : -1; }
@@ -1864,6 +1999,54 @@ function bind() {
   $('btnUndoEdit').addEventListener('click', () => edGo(-1));
   $('tapBack').addEventListener('click', tapBack);
   bindRangeUI();
+  if ($('batchSelAll')) $('batchSelAll').addEventListener('click', () => {
+    const all = S.selLines.size === S.plan.lines.length;
+    S.selLines.clear();
+    if (!all) S.plan.lines.forEach((_, i) => S.selLines.add(i));
+    renderLines();
+  });
+  if ($('batchCuts')) $('batchCuts').addEventListener('change', e => {
+    const raw = e.target.value; e.target.value = '';
+    if (raw === '' || S.exporting || S.tap) return;
+    const scope = ($('batchScope') && $('batchScope').value) || 'sel';
+    const targets = targetLinesForScope(scope).filter(i => !S.plan.lines[i].interlude && !((S.project.overrides || {})[i] || {}).lock);
+    if (!targets.length) { toast('対象の行を選んでください'); return; }
+    const n = +raw;
+    remember();
+    targets.forEach(i => setOv(i, { cuts: n > 0 ? n : undefined, single: undefined, keptCuts: undefined }));
+    replan(); commit();
+    toast(`${targets.length} 行に適用しました`);
+  });
+  if ($('batchReroll')) $('batchReroll').addEventListener('click', () => {
+    if (S.exporting || S.tap) return;
+    const scope = ($('batchScope') && $('batchScope').value) || 'sel';
+    const targets = targetLinesForScope(scope).filter(i => !((S.project.overrides || {})[i] || {}).lock);
+    if (!targets.length) { toast('対象の行を選んでください'); return; }
+    remember();
+    targets.forEach(i => rerollOneLineNoCommit(i));
+    replan(); commit();
+    toast(`${targets.length} 行に適用しました`);
+  });
+  if ($('batchLock')) $('batchLock').addEventListener('click', () => {
+    if (S.exporting || S.tap) return;
+    const scope = ($('batchScope') && $('batchScope').value) || 'sel';
+    const targets = targetLinesForScope(scope);
+    if (!targets.length) { toast('対象の行を選んでください'); return; }
+    remember();
+    targets.forEach(i => setLineLockState(i, true));
+    replan(); commit();
+    toast(`${targets.length} 行に適用しました`);
+  });
+  if ($('batchUnlock')) $('batchUnlock').addEventListener('click', () => {
+    if (S.exporting || S.tap) return;
+    const scope = ($('batchScope') && $('batchScope').value) || 'sel';
+    const targets = targetLinesForScope(scope);
+    if (!targets.length) { toast('対象の行を選んでください'); return; }
+    remember();
+    targets.forEach(i => setLineLockState(i, false));
+    replan(); commit();
+    toast(`${targets.length} 行に適用しました`);
+  });
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
     document.querySelectorAll('.tabpane').forEach(p => { p.hidden = p.dataset.pane !== b.dataset.tab; });
@@ -2007,8 +2190,16 @@ function bind() {
     else if (e.code === 'ArrowRight') seek(S.t + (e.shiftKey ? 1 : 1 / S.plan.fps));
     else if (e.code === 'ArrowLeft') seek(S.t - (e.shiftKey ? 1 : 1 / S.plan.fps));
     else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey && !S.exporting) { e.preventDefault(); omakase(); }
-    else if (e.code === 'KeyD' && !e.metaKey && !e.ctrlKey && !e.altKey) { const i = lineAtPlayhead(); if (i >= 0) { e.preventDefault(); rerollLine(i); } }
-    else if (e.code === 'KeyL' && !e.metaKey && !e.ctrlKey && !e.altKey) { const i = lineAtPlayhead(); if (i >= 0) { e.preventDefault(); toggleLineLock(i); } }
+    else if (e.code === 'KeyD' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const c = J.cutAt(S.plan, S.t);
+      if (c && c.layout === 'title') { e.preventDefault(); rerollTitle(); }
+      else { const i = lineAtPlayhead(); if (i >= 0) { e.preventDefault(); rerollLine(i); } }
+    }
+    else if (e.code === 'KeyL' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const c = J.cutAt(S.plan, S.t);
+      if (c && c.layout === 'title') { e.preventDefault(); toggleTitleLock(); }
+      else { const i = lineAtPlayhead(); if (i >= 0) { e.preventDefault(); toggleLineLock(i); } }
+    }
   });
   window.addEventListener('resize', () => { sizeViewport(); drawTimeline(); });
   if (window.ResizeObserver) new ResizeObserver(() => { sizeViewport(); drawTimeline(); }).observe($('viewport'));
