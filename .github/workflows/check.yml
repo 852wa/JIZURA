@@ -1,0 +1,34 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check translations (all localized editions)
+        run: python3 tools/check_i18n.py
+      - name: Build browser editions and syntax-check inline JS
+        run: |
+          python3 build.py
+          python3 tools/check_page_js.py
+      - name: Run lyric chunking and seed compatibility checks
+        run: |
+          node tools/test_open_punct_chunks.js
+          node tools/check_seed_compat.js
+      - name: Build and verify After Effects script on emulated AE DOM
+        run: |
+          node tools/export_ae_data.js
+          python3 build_ae.py
+          npm --prefix dev ci
+          node dev/ae_test.js
