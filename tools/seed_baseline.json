@@ -1,0 +1,545 @@
+{
+  "plans": 1215,
+  "styles": {
+    "noir": {
+      "hash": "62050ad486cc30dd",
+      "modes": {
+        "core": "1042a8678db5",
+        "core-nowa": "ff9598ce74e3",
+        "extra": "a435f27cc8bc",
+        "extra-nowa": "206105ba6460",
+        "x2": "f4bea27425ba",
+        "x2-only": "fa63bee2f08f",
+        "horror": "0a31104418e1",
+        "horror-x2": "6c6a84c62ba4",
+        "notypo": "4c19256c1671",
+        "nokinetic": "efac09973b04",
+        "unify": "c3c0ce4bbea3",
+        "typeset": "b8ddd2c621a8",
+        "center": "58fc44e592d6",
+        "portrait-x2": "725bd297dc4b",
+        "lrc-x2": "48d788f0c21b"
+      }
+    },
+    "crimson": {
+      "hash": "10fe43fd8462d941",
+      "modes": {
+        "core": "99e13cf1fefe",
+        "core-nowa": "886a5bc00e0b",
+        "extra": "7c5f2be9f6c4",
+        "extra-nowa": "b050987ad1d9",
+        "x2": "d33c6b47b89c",
+        "x2-only": "33eb6e8c5004",
+        "horror": "5c2ac9ec2d42",
+        "horror-x2": "780897a4a7c9",
+        "notypo": "af663931d914",
+        "nokinetic": "48db495e32c2",
+        "unify": "3e74a5c99046",
+        "typeset": "c929971ef007",
+        "center": "85053be8b93c",
+        "portrait-x2": "d8cb7eb2aa87",
+        "lrc-x2": "ded1f81634c4"
+      }
+    },
+    "caution": {
+      "hash": "1e2e55c2f98395ef",
+      "modes": {
+        "core": "0a359ba405b3",
+        "core-nowa": "e379198f5177",
+        "extra": "01058f8a193e",
+        "extra-nowa": "8c9a10c4c2e5",
+        "x2": "d8d3630ba39a",
+        "x2-only": "6270302a8cfa",
+        "horror": "a1effae255b6",
+        "horror-x2": "1058c730992e",
+        "notypo": "87b461ed8b76",
+        "nokinetic": "c0d252a27f68",
+        "unify": "38deeb50fb00",
+        "typeset": "820d52187a3d",
+        "center": "7a74b7853d71",
+        "portrait-x2": "035ea1376138",
+        "lrc-x2": "a91f863efe01"
+      }
+    },
+    "magenta": {
+      "hash": "8f49e3d885c66994",
+      "modes": {
+        "core": "83eb15272a9a",
+        "core-nowa": "82a1e7924392",
+        "extra": "6c349890d4a6",
+        "extra-nowa": "49c991ae528f",
+        "x2": "ac70f6db0457",
+        "x2-only": "2c58e555b9dc",
+        "horror": "8d8a63fa546b",
+        "horror-x2": "57ca95abe4be",
+        "notypo": "13c4ad96f7a3",
+        "nokinetic": "760ffbc57bc5",
+        "unify": "4025f723f248",
+        "typeset": "2c1c47d3d130",
+        "center": "86e6284bb2d5",
+        "portrait-x2": "33fde18657fd",
+        "lrc-x2": "926873b1ea0c"
+      }
+    },
+    "paper": {
+      "hash": "22b2a7cd94c2142a",
+      "modes": {
+        "core": "138817f778a7",
+        "core-nowa": "1c14bdf7623c",
+        "extra": "713f5c88d65c",
+        "extra-nowa": "835c6c9decfa",
+        "x2": "3afa5a94a0b2",
+        "x2-only": "fb0f65588e25",
+        "horror": "f6808b27fa47",
+        "horror-x2": "dd0efdbbc5cf",
+        "notypo": "1ecd380ad27e",
+        "nokinetic": "df3dce273af5",
+        "unify": "f38cc3f14d33",
+        "typeset": "d263d3816cca",
+        "center": "dc36a10dd12a",
+        "portrait-x2": "1eb50d6e3ccd",
+        "lrc-x2": "fdb108a35a1a"
+      }
+    },
+    "hud": {
+      "hash": "bcd0b81498e38259",
+      "modes": {
+        "core": "5e137bec4978",
+        "core-nowa": "4e44f16d28f0",
+        "extra": "bf77b60f39d0",
+        "extra-nowa": "0e2be9600b2d",
+        "x2": "f5839e05c555",
+        "x2-only": "e8607e60fc99",
+        "horror": "05d6d4a0a3fc",
+        "horror-x2": "2fc0fea588c0",
+        "notypo": "88311166c7e6",
+        "nokinetic": "58716306d0df",
+        "unify": "024627421bbd",
+        "typeset": "fae5fd2ffe67",
+        "center": "8789a1392b45",
+        "portrait-x2": "a1e3bf87e999",
+        "lrc-x2": "9d1080b8e4a5"
+      }
+    },
+    "mint": {
+      "hash": "f24617cf5eefd09f",
+      "modes": {
+        "core": "8a3412769ac3",
+        "core-nowa": "da3fb0cfad9f",
+        "extra": "5ff54557bd08",
+        "extra-nowa": "4667ed5ea5f5",
+        "x2": "b08e45ade33f",
+        "x2-only": "730b76faacf1",
+        "horror": "8cfb29c0adbf",
+        "horror-x2": "3e97c401311c",
+        "notypo": "503f527e0cb6",
+        "nokinetic": "94af9fd65ee0",
+        "unify": "3a0545444e3c",
+        "typeset": "442756470f55",
+        "center": "792078c2b59d",
+        "portrait-x2": "db1f226acc99",
+        "lrc-x2": "35b9556603b0"
+      }
+    },
+    "specimen": {
+      "hash": "ae66926340136fe8",
+      "modes": {
+        "core": "d49f9b8b1079",
+        "core-nowa": "94c1dd38f00b",
+        "extra": "fe73c1610c8c",
+        "extra-nowa": "b18cd867126b",
+        "x2": "3399e399e34d",
+        "x2-only": "f2d36db02d61",
+        "horror": "bcb0bf7f120e",
+        "horror-x2": "df5a2ebf0369",
+        "notypo": "1d52058cc748",
+        "nokinetic": "887d2c70a8b0",
+        "unify": "f871bec0a014",
+        "typeset": "3f15fe6c1699",
+        "center": "5b1bcf98de31",
+        "portrait-x2": "d0688dc045ec",
+        "lrc-x2": "1c07eeeb7d59"
+      }
+    },
+    "transit": {
+      "hash": "24bf8f46cf03f3d3",
+      "modes": {
+        "core": "e980f748377b",
+        "core-nowa": "603b8cf52a8b",
+        "extra": "c15ca65bd523",
+        "extra-nowa": "a75b76fd5776",
+        "x2": "4e4a705a342e",
+        "x2-only": "a8af9e0cc658",
+        "horror": "2b353f20063a",
+        "horror-x2": "8dd47d5e3eb0",
+        "notypo": "3ff29a0ca69e",
+        "nokinetic": "f5cda744ac84",
+        "unify": "72eaa4b1da46",
+        "typeset": "32ea927bbd37",
+        "center": "42b17db6f13e",
+        "portrait-x2": "1f494aba7b78",
+        "lrc-x2": "8d84cc4684ae"
+      }
+    },
+    "blueprint": {
+      "hash": "43cf2efe6ab4733f",
+      "modes": {
+        "core": "c47807c9928b",
+        "core-nowa": "2ea739d52440",
+        "extra": "eb6cf9e03237",
+        "extra-nowa": "c17931183c99",
+        "x2": "d1271b1565cc",
+        "x2-only": "61152099a8eb",
+        "horror": "04aa2b3a0682",
+        "horror-x2": "144232add9c3",
+        "notypo": "d02e3d075208",
+        "nokinetic": "3463b5203cea",
+        "unify": "40c410ca94ab",
+        "typeset": "afb0748b81ef",
+        "center": "190c0f4e6320",
+        "portrait-x2": "edd0817627c2",
+        "lrc-x2": "757914c077c6"
+      }
+    },
+    "rouge": {
+      "hash": "7a31268f28a756fd",
+      "modes": {
+        "core": "b922b5630fd5",
+        "core-nowa": "f866a9ad6a58",
+        "extra": "f66325c75dc6",
+        "extra-nowa": "c349a1eed54a",
+        "x2": "feb111f85b7b",
+        "x2-only": "5117e411a522",
+        "horror": "3e1290d7b7e9",
+        "horror-x2": "eec1c130ef82",
+        "notypo": "ffea857013ed",
+        "nokinetic": "39169e9c735d",
+        "unify": "3b791701be26",
+        "typeset": "97bf2706940a",
+        "center": "a771dee1bb8f",
+        "portrait-x2": "5da46a8371a6",
+        "lrc-x2": "87e3bc7a0111"
+      }
+    },
+    "mono": {
+      "hash": "b061841d2af35c1f",
+      "modes": {
+        "core": "33b430d2862a",
+        "core-nowa": "61ac1fac1431",
+        "extra": "ebb8b8283c6d",
+        "extra-nowa": "b817194331e8",
+        "x2": "3b21c19eefd3",
+        "x2-only": "994214e09745",
+        "horror": "4f3ed6c759dd",
+        "horror-x2": "63ab3512ce6a",
+        "notypo": "db65fb8fd869",
+        "nokinetic": "c8a096be000b",
+        "unify": "044920320b7c",
+        "typeset": "adef5782f4db",
+        "center": "512f6008cd66",
+        "portrait-x2": "84ca0e4e51db",
+        "lrc-x2": "201fdf43581c"
+      }
+    },
+    "hrRuin": {
+      "hash": "23caeef455d8f806",
+      "modes": {
+        "core": "73eb7e5513f5",
+        "core-nowa": "323ef8542691",
+        "extra": "7039644c0365",
+        "extra-nowa": "619985304856",
+        "x2": "7a33cb7c8ea9",
+        "x2-only": "7f1d968bedbb",
+        "horror": "b12c7a284659",
+        "horror-x2": "8699e8fc04e7",
+        "notypo": "1fa6a5851d3a",
+        "nokinetic": "1a89d588d8a2",
+        "unify": "7168e2bc3d5c",
+        "typeset": "80f825d16cd9",
+        "center": "1b1290bb9b6d",
+        "portrait-x2": "24574d7180dc",
+        "lrc-x2": "a19b80eb745a"
+      }
+    },
+    "hrNightRec": {
+      "hash": "e17cafb8dc36939a",
+      "modes": {
+        "core": "008df31d51d9",
+        "core-nowa": "77e73085df05",
+        "extra": "b3b85777b34c",
+        "extra-nowa": "9b481ba3fd71",
+        "x2": "9ee96f56b500",
+        "x2-only": "c25a52b20476",
+        "horror": "19a66683fb92",
+        "horror-x2": "1ffe0a063be9",
+        "notypo": "2d2abad6c500",
+        "nokinetic": "855c112481d1",
+        "unify": "e54fcc57c134",
+        "typeset": "cfc89ef56653",
+        "center": "836d2601005c",
+        "portrait-x2": "0ecf678b4d88",
+        "lrc-x2": "5e202dc30680"
+      }
+    },
+    "hrCurse": {
+      "hash": "6915960c4a8d71d7",
+      "modes": {
+        "core": "ca28db0bec43",
+        "core-nowa": "eb7f8cb67976",
+        "extra": "2a5422107c3a",
+        "extra-nowa": "badd89e5df6c",
+        "x2": "a20fccbc8687",
+        "x2-only": "4a20a1d51d24",
+        "horror": "8ef5456fbc1c",
+        "horror-x2": "adeb2ca6af50",
+        "notypo": "b56b5ab55d7c",
+        "nokinetic": "171289689b77",
+        "unify": "52b48d009c2b",
+        "typeset": "ff62fda0f75f",
+        "center": "81628af5517e",
+        "portrait-x2": "7cb8024ca236",
+        "lrc-x2": "e5f272a7f597"
+      }
+    },
+    "sakura": {
+      "hash": "ebbda8f43fff1581",
+      "modes": {
+        "core": "be088627d743",
+        "core-nowa": "ad58a569f1bb",
+        "extra": "40e558902a9d",
+        "extra-nowa": "6465c59c689b",
+        "x2": "a863a26c8c22",
+        "x2-only": "76fd9a653e95",
+        "horror": "ed4f79eedf17",
+        "horror-x2": "4b366f170617",
+        "notypo": "0c793ac7cb42",
+        "nokinetic": "afca70d75882",
+        "unify": "508a5833a7b2",
+        "typeset": "147bc97d55e3",
+        "center": "77f90848f6f0",
+        "portrait-x2": "4ec8da6591a2",
+        "lrc-x2": "edc2855c9ba2"
+      }
+    },
+    "ocean": {
+      "hash": "2085b544430f9952",
+      "modes": {
+        "core": "a6010b50c019",
+        "core-nowa": "ac0f313b80a4",
+        "extra": "c293ceb6b471",
+        "extra-nowa": "b87494f0c676",
+        "x2": "314965f09a22",
+        "x2-only": "be1dfbdf8621",
+        "horror": "a7979fe6e173",
+        "horror-x2": "d93d0ead16ef",
+        "notypo": "1ee6995e1e6e",
+        "nokinetic": "db94d487e5cb",
+        "unify": "4e6992dad933",
+        "typeset": "a74c5b4f0220",
+        "center": "a89c74ccbece",
+        "portrait-x2": "5e7adf83eabc",
+        "lrc-x2": "03625f6eca53"
+      }
+    },
+    "sunset": {
+      "hash": "4880ee2815e8aa2a",
+      "modes": {
+        "core": "731dc532e394",
+        "core-nowa": "4d9343cf6bfd",
+        "extra": "732996fc455b",
+        "extra-nowa": "26510aba7c16",
+        "x2": "9565318a8906",
+        "x2-only": "e8f80fa5315c",
+        "horror": "b0b6b2ebe443",
+        "horror-x2": "ce7e70c97f6d",
+        "notypo": "f59d67f8c3ba",
+        "nokinetic": "bd90ba5b5bec",
+        "unify": "37afae37360b",
+        "typeset": "a24879edadea",
+        "center": "0df878f0bd9c",
+        "portrait-x2": "897569378ab9",
+        "lrc-x2": "dc9119cc6a0b"
+      }
+    },
+    "forest": {
+      "hash": "0c4fcecc230de889",
+      "modes": {
+        "core": "9dfa606421ce",
+        "core-nowa": "c7e076def9e8",
+        "extra": "bec54eececa8",
+        "extra-nowa": "542616ffa451",
+        "x2": "ec2f51ed81df",
+        "x2-only": "a33e89d7c90e",
+        "horror": "919220164f66",
+        "horror-x2": "34f37b94a4d5",
+        "notypo": "7002fe3e2f89",
+        "nokinetic": "36bc1d297249",
+        "unify": "aa125375fdf4",
+        "typeset": "8030868c4f3b",
+        "center": "1a290dbe3287",
+        "portrait-x2": "89063f6e5f4d",
+        "lrc-x2": "a8dc78fe7293"
+      }
+    },
+    "vapor": {
+      "hash": "d59cdf1febd737f8",
+      "modes": {
+        "core": "7cbb75bcda33",
+        "core-nowa": "753b10a80641",
+        "extra": "f41a5f712f0f",
+        "extra-nowa": "15640b185e79",
+        "x2": "a86086b716d4",
+        "x2-only": "9382cf6ad28d",
+        "horror": "443f31a91937",
+        "horror-x2": "bac0865bf8fd",
+        "notypo": "559eec098ffe",
+        "nokinetic": "29d9a965d709",
+        "unify": "3135a1c80c28",
+        "typeset": "9f6f3375843c",
+        "center": "12378f04cbd0",
+        "portrait-x2": "a3bbf2b5e78d",
+        "lrc-x2": "50f058835552"
+      }
+    },
+    "newsprint": {
+      "hash": "0936a7e025cf33f0",
+      "modes": {
+        "core": "5e49bb333e98",
+        "core-nowa": "6d75aefa4cd3",
+        "extra": "5a29ae2a489c",
+        "extra-nowa": "951a2ad36f27",
+        "x2": "94e4369f9ec8",
+        "x2-only": "cb2f4e9cf847",
+        "horror": "7a74e0029bcc",
+        "horror-x2": "46c49d57776f",
+        "notypo": "3fbcd3926f21",
+        "nokinetic": "4b801537835b",
+        "unify": "42a9c5f526c4",
+        "typeset": "af79e6179895",
+        "center": "96625113dcf2",
+        "portrait-x2": "e34c69ee94c8",
+        "lrc-x2": "c36828923821"
+      }
+    },
+    "synth80": {
+      "hash": "e47adf2ebc349517",
+      "modes": {
+        "core": "d16ad9bb8899",
+        "core-nowa": "3f997706927a",
+        "extra": "192ffcd54bc7",
+        "extra-nowa": "ebda700e937c",
+        "x2": "9ee2344bd242",
+        "x2-only": "b03f4b0a0003",
+        "horror": "b298ab4f0d18",
+        "horror-x2": "ad56e0a7b7fd",
+        "notypo": "6fe64662b350",
+        "nokinetic": "45cb50ed6ed2",
+        "unify": "9f9543e94b45",
+        "typeset": "d408fbb82ed7",
+        "center": "01ff0303f884",
+        "portrait-x2": "14eceb029d20",
+        "lrc-x2": "74fa17a93454"
+      }
+    },
+    "kraft": {
+      "hash": "b891bcae0cea2d12",
+      "modes": {
+        "core": "90d68c4d598d",
+        "core-nowa": "6e4e1d763bbe",
+        "extra": "0818df910219",
+        "extra-nowa": "8205c90c16e4",
+        "x2": "e37da2ef23cb",
+        "x2-only": "e8a03f29dc42",
+        "horror": "75f74ee27875",
+        "horror-x2": "5ca4720e0885",
+        "notypo": "e1f1c6516af4",
+        "nokinetic": "4b8fd7b90d9c",
+        "unify": "d248dbbc1e1e",
+        "typeset": "744c374a08c8",
+        "center": "62e55b5ee509",
+        "portrait-x2": "eba57e79d933",
+        "lrc-x2": "8bb511de7f96"
+      }
+    },
+    "candy": {
+      "hash": "d285498e5d466899",
+      "modes": {
+        "core": "e82feeb987c3",
+        "core-nowa": "b94acd3a208e",
+        "extra": "72f495e0ca64",
+        "extra-nowa": "680da370d27f",
+        "x2": "5ba4d0e29598",
+        "x2-only": "bb466a56d6d0",
+        "horror": "6523eb867e59",
+        "horror-x2": "c7b0030f60c0",
+        "notypo": "3b8a70d9c0a8",
+        "nokinetic": "0e1f2ba36364",
+        "unify": "7d73dcbbfc7f",
+        "typeset": "9b461be685d2",
+        "center": "5101ed863279",
+        "portrait-x2": "d00c2e741432",
+        "lrc-x2": "d7450c8799eb"
+      }
+    },
+    "acid": {
+      "hash": "36f2761fdd7a7a09",
+      "modes": {
+        "core": "db23230f14dd",
+        "core-nowa": "cdfe9f057b7c",
+        "extra": "383a9db84f40",
+        "extra-nowa": "581cb201a9ce",
+        "x2": "685eef73250e",
+        "x2-only": "e55e884773bc",
+        "horror": "cacae6732aa3",
+        "horror-x2": "b0baf36c14fd",
+        "notypo": "062845c796a5",
+        "nokinetic": "aa8a711e3566",
+        "unify": "492247863247",
+        "typeset": "d445ddcbcfc5",
+        "center": "80b4b4b6083f",
+        "portrait-x2": "13bbb82f8b1a",
+        "lrc-x2": "bf0f4d814056"
+      }
+    },
+    "sumi": {
+      "hash": "1bf4199094b0b092",
+      "modes": {
+        "core": "98287a7e8a76",
+        "core-nowa": "bdba8dce00ce",
+        "extra": "528dfaa220b1",
+        "extra-nowa": "1792d5161d01",
+        "x2": "911d9447cac0",
+        "x2-only": "cc52bef25126",
+        "horror": "59cfb20faeb2",
+        "horror-x2": "89695fce3baa",
+        "notypo": "fde8a4652089",
+        "nokinetic": "691b85038286",
+        "unify": "fa6d28716b4f",
+        "typeset": "6cee8f6981c0",
+        "center": "2709aa0921cc",
+        "portrait-x2": "7a8d3e378805",
+        "lrc-x2": "e0d04201aa56"
+      }
+    },
+    "gold": {
+      "hash": "90413f3fc8ce8479",
+      "modes": {
+        "core": "38785c9fc422",
+        "core-nowa": "1bd96693d0bc",
+        "extra": "4e2d69789897",
+        "extra-nowa": "ae81370d77bb",
+        "x2": "2ef2effc18a4",
+        "x2-only": "2e2f170cd713",
+        "horror": "2e64ae43d0fd",
+        "horror-x2": "952b66b26022",
+        "notypo": "feca1134f42b",
+        "nokinetic": "b158e716e19a",
+        "unify": "b60efa8e1217",
+        "typeset": "28924e52b879",
+        "center": "d00e231e861e",
+        "portrait-x2": "0ae9adc15f20",
+        "lrc-x2": "5f263d365d95"
+      }
+    }
+  }
+}
