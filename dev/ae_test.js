@@ -6,7 +6,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const AEOM = require('./aeom');
 const ROOT = path.join(__dirname, '..');
 const SRC = fs.readFileSync(path.join(ROOT, 'JIZURA_AE.jsx'), 'utf8').replace(/\r\n/g, '\n').replace(/^#target.*\n/, '')
-  .replace(/jzUI\(thisObj\);\s*\}\)\(this\);\s*$/, 'thisObj.__jz = { jzMakePlan: jzMakePlan, jzBuild: jzBuild, log: function () { return JZLOG; }, JZ_DATA: JZ_DATA, JZ_REG: JZ_REG, jzOrder: jzOrder, jzChunk: jzChunk, jzMoodEnabled: jzMoodEnabled, fallbacks: function () { return JZ_FALLBACKS; } };\n})(this);');
+  .replace(/jzUI\(thisObj\);\s*\}\)\(this\);\s*$/, 'thisObj.__jz = { jzMakePlan: jzMakePlan, jzBuild: jzBuild, jzBuildStart: jzBuildStart, jzPatchCut: jzPatchCut, jzBeatOnsets: jzBeatOnsets, jzParseJSON: jzParseJSON, JZ_ROLE_DEFAULT: JZ_ROLE_DEFAULT, log: function () { return JZLOG; }, JZ_DATA: JZ_DATA, JZ_REG: JZ_REG, jzOrder: jzOrder, jzChunk: jzChunk, jzMoodEnabled: jzMoodEnabled, fallbacks: function () { return JZ_FALLBACKS; } };\n})(this);');
 const total = { builds: 0, comps: 0, layers: 0, exprs: 0, animators: 0, effects: {}, unknown: new Set(), exprErrors: [], problems: [], warnings: [] };
 // ExtendScript is ES3: run the panel in a realm without ES5+ built-ins so accidental use fails here, not in AE
 const ES3_PRELUDE = `(function(){
@@ -157,6 +157,74 @@ for (const jp of jsons) {
       }
     }
     if (!checked) total.problems.push(`${spec.label}: expected at least one skewed ADBE Geometry2 effect`);
+  }
+
+  // 4. Kinetic beat-sync parity + single-cut live patch (jzPatchCut) + CEP host overwrite / patchCut
+  {
+    const { env, JZ } = load();
+    // Beat-sync onset snapping
+    const cEven = { start: 1.0, dur: 2.4 };
+    const tsEven = Array.from(JZ.jzBeatOnsets(cEven, 3, 0.5, 0.38, 0));
+    if (Math.abs(tsEven[0] - 0) > 1e-6 || Math.abs(tsEven[1] - 0.38) > 1e-6 || Math.abs(tsEven[2] - 0.76) > 1e-6)
+      total.problems.push('jzBeatOnsets without beats produced unexpected onsets: ' + JSON.stringify(tsEven));
+    const cBeat = { start: 1.0, dur: 2.4, _beats: [1.0, 1.32, 1.65, 2.05] };
+    const tsBeat = Array.from(JZ.jzBeatOnsets(cBeat, 3, 0.5, 0.38, 0));
+    if (Math.abs(tsBeat[0] - 0) > 1e-6 || Math.abs(tsBeat[1] - 0.32) > 1e-6 || Math.abs(tsBeat[2] - 0.65) > 1e-6)
+      total.problems.push('jzBeatOnsets with beats did not snap to song beats: ' + JSON.stringify(tsBeat));
+
+    // Single-cut live patch with transition copy (doors duplicates wrapper A)
+    const plan = JZ.jzMakePlan({ lyrics: '最初の光が差した\n次の扉が開いた\n遠くの声が響く', title: 'Test', artist: '', style: 'noir', seed: 11, fx: { motion: 0.8, glitch: 0.2, chroma: 0.7, decor: 0.5, density: 0.5, texture: 0.4, bgSwitch: 0.3, onTwos: true, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 128, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+    if (!plan.beats || plan.beats.length < 4) total.problems.push('jzMakePlan with bpm=128 did not populate plan.beats');
+    if (plan.cuts.length >= 3) {
+      plan.cuts[2].start = plan.cuts[1].end;
+      plan.cuts[2].trans = 'doors'; plan.cuts[2].transDur = 0.32;
+    }
+    const job = JZ.jzBuildStart(plan, {});
+    while (!job.finished) job.step(null);
+    const comp = job.comp, folder = job.folder;
+    const compsBefore = env.comps.length;
+    const layerCountBefore = comp.numLayers;
+    const oldW1 = comp._layers.find(l => String(l.comment || '').indexOf('JZ_CUT_1;') >= 0 && l.name.indexOf('JZ ') !== 0);
+    if (!oldW1) total.problems.push('jzBuildStart did not tag wrapper layer JZ_CUT_1;');
+    else {
+      const oldSrc = oldW1.source, oldIdx = oldW1.index;
+      plan.cuts[1].layout = 'huge'; plan.cuts[1].enter = 'zoom'; plan.cuts[1].text = '差し替え後';
+      const pr = JZ.jzPatchCut(comp, folder, plan, 1, {});
+      if (!pr || !pr.ok) total.problems.push('jzPatchCut failed: ' + JSON.stringify(pr));
+      if (comp.numLayers !== layerCountBefore) total.problems.push(`jzPatchCut changed main comp layer count (${layerCountBefore} -> ${comp.numLayers})`);
+      if (oldW1.index !== oldIdx) total.problems.push(`jzPatchCut changed wrapper layer index (${oldIdx} -> ${oldW1.index})`);
+      if (oldW1.source === oldSrc) total.problems.push('jzPatchCut did not replace wrapper source');
+      if (env.comps.indexOf(oldSrc) >= 0) total.problems.push('jzPatchCut left old wrapper precomp in project');
+      for (const L of comp._layers) if (L.source === oldSrc) total.problems.push('jzPatchCut left a transition/FX layer pointing to deleted old wrapper precomp');
+      if (Math.abs(env.comps.length - compsBefore) > 3) total.problems.push(`jzPatchCut leaked precomps (${compsBefore} -> ${env.comps.length})`);
+    }
+    account(env, 'patchCut', JZ);
+
+    // CEP host.jsx ES3 check + overwrite + patchCutFromString
+    const hostSrc = fs.readFileSync(path.join(ROOT, 'cep', 'host.jsx'), 'utf8').replace(/\r\n/g, '\n');
+    try { require('acorn').parse(hostSrc, { ecmaVersion: 3 }); }
+    catch (e) { total.problems.push('cep/host.jsx ES3 syntax error: ' + e.message); }
+    const { env: cenv, JZ: CJZ } = load();
+    cenv.ctx.$.global = cenv.ctx;
+    cenv.ctx.JZ_CORE = {
+      version: 3, build: CJZ.jzBuild, start: CJZ.jzBuildStart, patchCut: CJZ.jzPatchCut,
+      makePlan: CJZ.jzMakePlan, parse: CJZ.jzParseJSON, log: CJZ.log, fallbacks: CJZ.fallbacks,
+      missingFonts: () => [], fontCheckUnavailable: () => false, roleDefault: CJZ.JZ_ROLE_DEFAULT, data: CJZ.JZ_DATA
+    };
+    vm.runInContext(hostSrc, cenv.ctx, { filename: 'cep/host.jsx' });
+    const planJson = encodeURIComponent(JSON.stringify(plan));
+    let r1 = JSON.parse(cenv.ctx.JZCEP.startFromString(planJson, 0, true, false));
+    while (r1.ok && !r1.done) r1 = JSON.parse(cenv.ctx.JZCEP.step(5000));
+    if (!r1.ok) total.problems.push('JZCEP initial build failed: ' + JSON.stringify(r1));
+    const itemsAfterFirst = cenv.app.project.numItems;
+    const rp = JSON.parse(cenv.ctx.JZCEP.patchCutFromString(planJson, 0, true));
+    if (!rp.ok) total.problems.push('JZCEP.patchCutFromString failed: ' + JSON.stringify(rp));
+    let r2 = JSON.parse(cenv.ctx.JZCEP.startFromString(planJson, 0, true, true));
+    while (r2.ok && !r2.done) r2 = JSON.parse(cenv.ctx.JZCEP.step(5000));
+    if (!r2.ok) total.problems.push('JZCEP overwrite build failed: ' + JSON.stringify(r2));
+    if (cenv.app.project.numItems !== itemsAfterFirst)
+      total.problems.push(`JZCEP overwrite leaked project items (${itemsAfterFirst} -> ${cenv.app.project.numItems})`);
+    account(cenv, 'cepHost', CJZ);
   }
 }
 console.log('builds', total.builds, 'comps', total.comps, 'layers', total.layers, 'animators', total.animators, 'expressions', total.exprs, jsons.length ? '| json plans ' + jsons.length + ' (fallbacks ' + fallbacks + ')' : '');

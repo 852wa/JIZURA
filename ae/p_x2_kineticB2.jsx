@@ -186,13 +186,11 @@ jzReg('treat', 'kzStepShear', {
 });
 
 /* ================================================================ CAMERA */
-// word clock of a cut (same rule as the browser: onsets spread over the first half; no beat grid in AE)
+// word clock of a cut (same rule as the browser: onsets spread over the first half, locked to plan.beats nearby)
 function akzb_wordTimes(cut, nMax) {
-    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2, i, t = [];
+    var n = Math.max(1, Math.min(nMax || 6, (cut.words || []).length || 1)), dur = cut.dur || 2;
     if (n < 2 && dur > 1.2) n = 2;
-    var last = Math.max(0, Math.min(dur * 0.5, (n - 1) * 0.38));
-    for (i = 0; i < n; i++) t.push(n > 1 ? last * i / (n - 1) : 0);
-    return t;
+    return jzBeatOnsets(cut, n, 0.5, 0.38, 0);
 }
 // browser design px -> comp px (blur radii)
 function akzb_px(cam) { var W = cam.W || 1920, H = cam.H || 1080, r = W / H; return Math.min(W, H) / ((Math.abs(r - 1) < 0.02 || Math.abs(r - 0.8) < 0.02) ? 1440 : 1080); }

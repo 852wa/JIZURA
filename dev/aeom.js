@@ -451,6 +451,14 @@ class Layer extends Prop {
   moveBefore(o) { const a = this.comp._layers; const i = a.indexOf(this); if (i >= 0) a.splice(i, 1); a.splice(Math.max(0, a.indexOf(o)), 0, this); }
   moveAfter(o) { const a = this.comp._layers; const i = a.indexOf(this); if (i >= 0) a.splice(i, 1); a.splice(a.indexOf(o) + 1, 0, this); }
   remove() { const a = this.comp._layers; const i = a.indexOf(this); if (i >= 0) a.splice(i, 1); }
+  replaceSource(item, fixExpr) {
+    if (!item) throw new Error('replaceSource(undefined)');
+    this.source = item;
+    if (this._bounded) {
+      this._in = Math.max(this._in, this._startTime);
+      this._out = Math.min(this._out, this._startTime + item.duration);
+    }
+  }
   get hasVideo() { return this.kindName !== 'Null' && !(this.source && this.source.audioOnly); } get hasAudio() { return !!(this.source && this.source.hasAudio); }
   applyPreset() { throw new Error('applyPreset is not available in JIZURA'); }
   openInViewer() {}
@@ -484,8 +492,8 @@ class Comp {
   constructor(env, name, w, h, pa, d, fps) {
     if (!(w >= 4 && h >= 4 && w <= 30000 && h <= 30000 && d > 0 && fps > 0)) throw new Error(`bad comp ${name} ${w}x${h} d=${d} fps=${fps}`);
     if (Math.round(w) !== w || Math.round(h) !== h) env.stats.problems.push(`comp size must be integers: ${w}x${h}`);
-    this.env = env; this.name = name; this.width = w; this.height = h; this.pixelAspect = pa; this.duration = d; this.frameRate = fps; this._layers = []; env.stats.comps++;
-    this.bgColor = [0, 0, 0]; this.workAreaStart = 0; this.workAreaDuration = d; this.parentFolder = null; this.typeName = 'Composition';
+    this.env = env; this._name = name; this.width = w; this.height = h; this.pixelAspect = pa; this.duration = d; this.frameRate = fps; this._layers = []; env.stats.comps++;
+    this.bgColor = [0, 0, 0]; this.workAreaStart = 0; this.workAreaDuration = d; this.parentFolder = null; this.typeName = 'Composition'; this.time = 0;
     this.id = env.nextId = (env.nextId || 0) + 1; this.selectedLayers = [];
     const self = this;
     const add = (L) => { self._layers.unshift(L); return L; };
@@ -525,16 +533,39 @@ class Comp {
     for (const L of this._layers) if (L._parent) map.get(L)._parent = map.get(L._parent) || null;
     return c;
   }
+  get name() { if (this._dead) throw new Error('Object is invalid'); return this._name; }
+  set name(v) { if (this._dead) throw new Error('Object is invalid'); this._name = String(v); }
   openInViewer() {}
+  remove() {
+    this._dead = true;
+    const ci = this.env.comps.indexOf(this); if (ci >= 0) this.env.comps.splice(ci, 1);
+    if (this.env._items) { const ii = this.env._items.indexOf(this); if (ii >= 0) this.env._items.splice(ii, 1); }
+  }
 }
 function makeEnv(opts) {
   opts = opts || {};
   const env = { stats: makeStats(), comps: [], measureRect: opts.measureRect || null, staticValueAt: opts.staticValueAt || null, refCheck: opts.refCheck !== false };
   const items = [];
+  env._items = items;
   const project = {
     items: {
       addComp(...a) { const c = new Comp(env, ...a); env.comps.push(c); items.push(c); return c; },
-      addFolder(n) { const f = { name: n, typeName: 'Folder', items: [] }; items.push(f); return f; },
+      addFolder(n) {
+        const f = {
+          _name: n, _dead: false, id: env.nextId = (env.nextId || 0) + 1, typeName: 'Folder', parentFolder: null,
+          get name() { if (this._dead) throw new Error('Object is invalid'); return this._name; },
+          set name(v) { if (this._dead) throw new Error('Object is invalid'); this._name = String(v); },
+          remove() {
+            this._dead = true;
+            for (const it of items.slice()) if (it !== this && it.parentFolder === this) {
+              if (typeof it.remove === 'function') it.remove();
+              else { const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); }
+            }
+            const fi = items.indexOf(this); if (fi >= 0) items.splice(fi, 1);
+          },
+        };
+        items.push(f); return f;
+      },
       get length() { return items.length; },
     },
     // test hook (not AE API): an imported audio file

@@ -87,11 +87,9 @@ function akza_wu(ctx, mxL, mxP, mn) {
     if (mn == null) mn = 2;
     return akza_units(ctx.cut, mx, jzClamp(Math.ceil(akza_gc(ctx.cut.text) / (akza_tall(ctx) ? 4 : 6)), Math.min(mn, mx), mx));
 }
-// word clock: onset of each unit inside the cut
+// word clock: onset of each unit inside the cut (snapped to plan.beats when available)
 function akza_onsets(cut, n, frac, gap) {
-    var dur = cut.dur || 2, last = Math.max(0, Math.min(dur * frac, (n - 1) * gap)), v = [], i;
-    for (i = 0; i < n; i++) v.push(n > 1 ? last * i / (n - 1) : 0);
-    return v;
+    return jzBeatOnsets(cut, n, frac, gap, 0);
 }
 function akza_mi(ctx, t) { return Math.max(0, t) / Math.max(0.005, ctx.cut.stagger || 0.04); }
 // index of the "key" word: the longest unit (r picks among ties)

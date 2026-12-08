@@ -405,3 +405,23 @@ function jzMaskRect(L, x0, y0, x1, y1, feather) {
 // (they still work as parents / track mattes / expression targets there).
 function jzNoGhost(L) { try { var c = String(L.comment || ''); if (c.indexOf('JZ_NOGHOST') < 0) L.comment = (c ? c + ' ' : '') + 'JZ_NOGHOST'; } catch (e) {} return L; }
 function jzIsNoGhost(L) { try { return String(L.comment || '').indexOf('JZ_NOGHOST') >= 0; } catch (e) { return false; } }
+
+// word clock: onset of each unit inside the cut, snapped to plan.beats when beats fall nearby (browser onsets / wordTimes)
+function jzBeatOnsets(cut, n, frac, gap, t0) {
+    var dur = cut.dur || 2, f = frac || 0.5, g = gap || 0.38, s0 = t0 || 0;
+    var last = Math.max(0, Math.min(dur * f, (n - 1) * g)), v = [], i;
+    for (i = 0; i < n; i++) v.push(s0 + (n > 1 ? last * i / (n - 1) : 0));
+    var beats = cut && cut._beats;
+    if (beats && beats.length && n > 1 && cut.start != null) {
+        var pick = [], prev = s0;
+        for (i = 0; i < beats.length; i++) {
+            var r = beats[i] - cut.start;
+            if (r <= s0 + 0.12) continue;
+            if (r > dur * 0.72) break;
+            if (r - prev >= 0.2) { pick.push(r); prev = r; }
+            if (pick.length >= n - 1) break;
+        }
+        if (pick.length >= n - 1 && pick[n - 2] <= Math.max(last * 1.35, dur * 0.55)) v = [s0].concat(pick);
+    }
+    return v;
+}
