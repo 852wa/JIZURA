@@ -248,6 +248,78 @@ function sizeViewport() {
   c.style.width = cssW + 'px'; c.style.height = cssH + 'px';
   S.need = true;
 }
+// preview only: reference image / video underlay or character overlay (never in exports)
+const REF = { url: '', name: '', kind: '', el: null, w: 0, h: 0, ready: false, show: true, mode: 'back', opacity: 0.75, buf: null };
+function syncRefUI() {
+  const has = REF.ready;
+  document.querySelectorAll('.ref-name').forEach(el => { el.textContent = has ? REF.name : '確認用（書き出しには入りません）'; el.title = has ? REF.name : ''; });
+  document.querySelectorAll('.ref-clear,.ref-opts').forEach(el => { el.hidden = !has; });
+  document.querySelectorAll('.ref-show').forEach(el => { el.checked = REF.show; });
+  document.querySelectorAll('.ref-mode').forEach(el => { el.value = REF.mode; });
+  document.querySelectorAll('.ref-alpha').forEach(el => { el.value = String(Math.round(REF.opacity * 100)); });
+}
+function syncRefVideo(forceSeek) {
+  if (!REF.ready || REF.kind !== 'video' || !REF.el) return;
+  const v = REF.el, dur = v.duration;
+  const target = dur > 0 && isFinite(dur) ? (S.t % dur + dur) % dur : Math.max(0, S.t);
+  try { v.playbackRate = playRate(); } catch (e) {}
+  if (S.playing && REF.show) {
+    if (forceSeek || Math.abs((v.currentTime || 0) - target) > 0.22) { try { v.currentTime = target; } catch (e) {} }
+    if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  } else {
+    if (!v.paused) { try { v.pause(); } catch (e) {} }
+    if (forceSeek || Math.abs((v.currentTime || 0) - target) > 0.04) { try { v.currentTime = target; } catch (e) {} }
+  }
+}
+function clearRefMedia(silent) {
+  if (REF.kind === 'video' && REF.el) { try { REF.el.pause(); REF.el.removeAttribute('src'); REF.el.load(); } catch (e) {} }
+  if (REF.url) { try { URL.revokeObjectURL(REF.url); } catch (e) {} }
+  REF.url = ''; REF.name = ''; REF.kind = ''; REF.el = null; REF.w = 0; REF.h = 0; REF.ready = false;
+  document.querySelectorAll('.ref-file').forEach(el => { el.value = ''; });
+  syncRefUI(); S.need = true;
+  if (!silent) toast('下敷きを消しました');
+}
+function loadRefFile(f) {
+  if (!f) return;
+  const isVid = /^video\//i.test(f.type || '') || /\.(mp4|webm|mov|m4v)$/i.test(f.name || '');
+  clearRefMedia(true);
+  const url = URL.createObjectURL(f);
+  REF.url = url; REF.name = f.name || ''; REF.kind = isVid ? 'video' : 'image';
+  if (isVid) {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.addEventListener('loadeddata', () => {
+      if (REF.url !== url) return;
+      REF.w = v.videoWidth || 1280; REF.h = v.videoHeight || 720; REF.el = v; REF.ready = true;
+      syncRefUI(); syncRefVideo(true); S.need = true;
+      toast(`下敷きを読み込みました：${f.name}（書き出しには入りません）`);
+    }, { once: true });
+    v.addEventListener('seeked', () => { if (REF.url === url) S.need = true; });
+    v.addEventListener('error', () => { if (REF.url === url) { clearRefMedia(true); toast('この画像・動画は読み込めませんでした'); } }, { once: true });
+    v.src = url; v.load();
+  } else {
+    const img = new Image();
+    img.onload = () => {
+      if (REF.url !== url) return;
+      REF.w = img.naturalWidth || img.width || 1280; REF.h = img.naturalHeight || img.height || 720; REF.el = img; REF.ready = true;
+      syncRefUI(); S.need = true;
+      toast(`下敷きを読み込みました：${f.name}（書き出しには入りません）`);
+    };
+    img.onerror = () => { if (REF.url === url) { clearRefMedia(true); toast('この画像・動画は読み込めませんでした'); } };
+    img.src = url;
+  }
+}
+function drawRefMedia(ctx, cw, ch) {
+  if (!REF.ready || !REF.show || !REF.el || !(REF.w > 0 && REF.h > 0)) return;
+  const s = Math.min(cw / REF.w, ch / REF.h), dw = REF.w * s, dh = REF.h * s;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = REF.opacity;
+  try { ctx.drawImage(REF.el, (cw - dw) / 2, (ch - dh) / 2, dw, dh); } catch (e) {}
+  ctx.restore();
+}
+
 // preview only: dotted outline of the centre that 中央を空ける keeps free (never in exports)
 function drawCenterGuide(ctx, k) {
   const P = S.plan, z = P.zones; if (!z) return;
@@ -260,7 +332,21 @@ function drawCenterGuide(ctx, k) {
 function draw() {
   const c = $('view'), ctx = c.getContext('2d');
   const t0 = performance.now();
-  S.renderer.frame(ctx, S.plan, S.t, { scale: c.width / S.plan.W, fast: S.playing && S.slow });
+  const useRef = REF.ready && REF.show && REF.el;
+  if (useRef && REF.kind === 'video') syncRefVideo(false);
+  if (useRef && REF.mode === 'back') {
+    const B = REF.buf || (REF.buf = document.createElement('canvas'));
+    if (B.width !== c.width || B.height !== c.height) { B.width = c.width; B.height = c.height; }
+    S.renderer.frame(B.getContext('2d'), S.plan, S.t, { scale: c.width / S.plan.W, fast: S.playing && S.slow, transparent: true });
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0a0a0c'; ctx.fillRect(0, 0, c.width, c.height);
+    drawRefMedia(ctx, c.width, c.height);
+    ctx.drawImage(B, 0, 0);
+    ctx.restore();
+  } else {
+    S.renderer.frame(ctx, S.plan, S.t, { scale: c.width / S.plan.W, fast: S.playing && S.slow });
+    if (useRef) drawRefMedia(ctx, c.width, c.height);
+  }
   if (S.plan.centerFree) drawCenterGuide(ctx, c.width / S.plan.W);
   const dt = performance.now() - t0;
   S.slow = S.playing ? (dt > 30 ? true : dt < 14 ? false : S.slow) : false;
@@ -293,16 +379,17 @@ function play() {
   refreshLoopHold();
   if (S.audio) AP.play(S.audio.buffer, S.t, playRate());
   else S.t0 = performance.now() - S.t * 1000 / playRate();
-  S.playing = true; $('btnPlay').textContent = '❚❚'; $('btnPlay').setAttribute('aria-label', '一時停止');
+  S.playing = true; syncRefVideo(true); $('btnPlay').textContent = '❚❚'; $('btnPlay').setAttribute('aria-label', '一時停止');
 }
 function pause() {
-  S.playing = false; AP.stop();
+  S.playing = false; AP.stop(); syncRefVideo(false);
   $('btnPlay').textContent = '▶'; $('btnPlay').setAttribute('aria-label', '再生'); S.need = true;
 }
 function seek(t) {
   S.t = J.clamp(t, 0, Math.max(0, S.plan.duration - 1e-3));
   if (S.audio) { if (S.playing) AP.play(S.audio.buffer, S.t, playRate()); }
   else S.t0 = performance.now() - S.t * 1000 / playRate();
+  syncRefVideo(true);
   refreshLoopHold();
   S.need = true;
 }
@@ -930,6 +1017,7 @@ async function resetAll() {
   audioSeq++;                                  // a song still being analysed must not come back after the reset
   S.project = mergeProject(null); S.project.lyrics = '';
   S.audio = null; if ($('audioFile')) $('audioFile').value = '';
+  clearRefMedia(true);
   if (J.forgetSong) await J.forgetSong();
   $('audioName').textContent = audioNameDefault;
   ED.undo = []; ED.redo = []; H.list = []; H.i = -1;
@@ -1919,6 +2007,11 @@ function bind() {
     const tall = S.plan.H > S.plan.W * 1.1 && S.project.centerDir !== 'lr';
     toast(e.target.checked ? `中央を空けました：文字と演出を${tall ? '上下' : '左右'}に置きます` : '中央を空けるのをやめました');
   }));
+  document.querySelectorAll('.ref-file').forEach(el => el.addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) loadRefFile(f); }));
+  document.querySelectorAll('.ref-clear').forEach(el => el.addEventListener('click', () => clearRefMedia(false)));
+  document.querySelectorAll('.ref-show').forEach(el => el.addEventListener('change', e => { REF.show = e.target.checked; syncRefUI(); syncRefVideo(true); S.need = true; }));
+  document.querySelectorAll('.ref-mode').forEach(el => el.addEventListener('change', e => { REF.mode = e.target.value; syncRefUI(); S.need = true; }));
+  document.querySelectorAll('.ref-alpha').forEach(el => el.addEventListener('input', e => { REF.opacity = J.clamp((+e.target.value || 75) / 100, 0.1, 1); syncRefUI(); S.need = true; }));
   $('btnMP4').addEventListener('click', () => runExport('mp4'));
   ['btnMP4File', 'eMP4File'].forEach(id => $(id).addEventListener('click', () => runExport('mp4file')));
   $('btnPNG').addEventListener('click', () => runExport('png'));

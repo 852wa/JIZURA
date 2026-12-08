@@ -206,9 +206,20 @@ BODY = {
     'このカットだけ手法をランダムに': 'Acak teknik cut ini saja',
     'このカットをシャッフル': 'Acak cut ini',
     'このカットをおまかせ': 'Buat variasi cut ini',
+    'title="キャラクター立ち絵や背景動画・画像をプレビューだけに重ねて配置を確認します（書き出す動画・画像には入りません）">下敷き画像・動画': 'title="Tampilkan gambar karakter atau video/gambar latar di pratinjau saja untuk mengecek posisi (tidak ikut diekspor)">Gambar / video acuan',
+    '確認用（書き出しには入りません）': 'Hanya pratinjau (tidak diekspor)',
+    'aria-label="下敷きを消す"': 'aria-label="Hapus acuan"',
+    '<input type="checkbox" class="ref-show" checked> 表示': '<input type="checkbox" class="ref-show" checked> Tampilkan',
+    'aria-label="下敷きの重ね方"': 'aria-label="Posisi lapisan acuan"',
+    '<option value="back">後ろに敷く（透過確認）</option><option value="front">手前に重ねる（立ち絵確認）</option>': '<option value="back">Di belakang lirik (cek transparan)</option><option value="front">Di depan (cek karakter)</option>',
+    '濃さ<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="下敷きの不透明度">': 'Opasitas<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="Opasitas acuan">',
 }
 
 UI = {
+    "'確認用（書き出しには入りません）'": "'Hanya pratinjau (tidak diekspor)'",
+    '`下敷きを読み込みました：${f.name}（書き出しには入りません）`': '`Acuan dimuat: ${f.name} (tidak ikut diekspor)`',
+    "'この画像・動画は読み込めませんでした'": "'Gambar atau video ini tidak bisa dimuat'",
+    "'下敷きを消しました'": "'Acuan dihapus'",
     "'追加分2の演出：使う'": "'Efek baru 2: aktif'",
     "'追加分2の演出：使わない'": "'Efek baru 2: nonaktif'",
     "{ name: '追加分2', badge: '追2' }": "{ name: 'Baru 2', badge: 'E2' }",

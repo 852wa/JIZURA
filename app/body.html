@@ -176,6 +176,18 @@
           </div>
           <label class="check center-free"><input id="eCenter" class="center-toggle" type="checkbox"><span>中央を空ける（キャラクター用）<small>中央にキャラクターなどを重ねる前提で、文字と演出を横長の画面では左右、縦長の画面では上下に、行ごとに交互に置きます。背景と画面効果は全体のままです（プレビューには空ける範囲を点線で表示）</small></span></label>
           <label class="row center-dir" hidden>縦長のとき<select class="centerDirSel" aria-label="縦長の画面での分け方"><option value="tb">上下に分ける</option><option value="lr">左右に分ける</option></select></label>
+          <div class="ref-box">
+            <div class="row wrap" style="gap:6px">
+              <label class="file small" title="キャラクター立ち絵や背景動画・画像をプレビューだけに重ねて配置を確認します（書き出す動画・画像には入りません）">下敷き画像・動画<input class="ref-file" type="file" accept="image/*,video/*"></label>
+              <span class="ref-name muted mono">確認用（書き出しには入りません）</span>
+              <button type="button" class="ghost small ref-clear" hidden aria-label="下敷きを消す">✕</button>
+            </div>
+            <div class="row wrap ref-opts" hidden style="gap:8px;margin-top:6px">
+              <label class="row" style="gap:4px"><input type="checkbox" class="ref-show" checked> 表示</label>
+              <select class="ref-mode" aria-label="下敷きの重ね方"><option value="back">後ろに敷く（透過確認）</option><option value="front">手前に重ねる（立ち絵確認）</option></select>
+              <label class="row" style="gap:4px">濃さ<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="下敷きの不透明度"></label>
+            </div>
+          </div>
           <div class="rng-row"><span class="rng-lab">書き出す範囲</span><select class="rngFrom" aria-label="書き出す範囲の最初の行"></select><span class="muted">〜</span><select class="rngTo" aria-label="書き出す範囲の最後の行"></select><span class="rngInfo muted mono"></span></div>
           <div class="outbtns"><button id="eMP4" class="primary">MP4 を書き出す</button><button id="eMP4File" class="ghost mp4file" hidden title="保存先のファイルを先に選び、そこへ直接書き込みます。長い曲・1080p 以上でブラウザのメモリが足りずに失敗するときに使ってください（Chrome / Edge）">大きな動画用（ファイルに直接保存）</button><button id="eLRC" class="ghost" title="各行の開始時刻を付けた歌詞（.lrc）を書き出します。書き出す範囲を選んでいるときは、その行だけを動画の頭からの時刻で書き出します">LRC を書き出す</button></div>
           <div class="outbtns out-png"><button id="ePNG" class="ghost">連番PNG（ZIP）</button><button id="ePNGA" class="ghost">透過PNG（ZIP・背景なし）</button><button id="ePNGL" class="ghost" title="後景（背景のグラフィックと歌詞の後ろの装飾）と前景（歌詞とその装飾・ゴースト）を、別々のフォルダ（back / front）に透過PNGで書き出します。画面全体の演出は両方にかかるので、前景を後景の上に重ねると通常の見た目になります">透過PNG 前景／後景（ZIP）</button></div>
@@ -262,6 +274,18 @@
         <p class="note key-note">グリーンバック／ブラックバックにすると、白い文字と演出だけを単色の背景の上に描きます（背景の模様・紙の質感・粒子・周辺減光は入りません）。プレビューにもそのまま反映されます。グリーンバックは動画編集ソフトのクロマキーで、ブラックバックは「スクリーン」合成や輝度キーで抜いて、別の映像の上に重ねられます。</p>
         <label class="check center-free"><input id="outCenter" class="center-toggle" type="checkbox"><span>中央を空ける（キャラクター用）<small>中央にキャラクターなどを重ねる前提で、文字と演出を横長の画面では左右、縦長の画面では上下に、行ごとに交互に置きます。背景と画面効果は全体のままです（プレビューには空ける範囲を点線で表示）</small></span></label>
           <label class="row center-dir" hidden>縦長のとき<select class="centerDirSel" aria-label="縦長の画面での分け方"><option value="tb">上下に分ける</option><option value="lr">左右に分ける</option></select></label>
+        <div class="ref-box">
+          <div class="row wrap" style="gap:6px">
+            <label class="file small" title="キャラクター立ち絵や背景動画・画像をプレビューだけに重ねて配置を確認します（書き出す動画・画像には入りません）">下敷き画像・動画<input class="ref-file" type="file" accept="image/*,video/*"></label>
+            <span class="ref-name muted mono">確認用（書き出しには入りません）</span>
+            <button type="button" class="ghost small ref-clear" hidden aria-label="下敷きを消す">✕</button>
+          </div>
+          <div class="row wrap ref-opts" hidden style="gap:8px;margin-top:6px">
+            <label class="row" style="gap:4px"><input type="checkbox" class="ref-show" checked> 表示</label>
+            <select class="ref-mode" aria-label="下敷きの重ね方"><option value="back">後ろに敷く（透過確認）</option><option value="front">手前に重ねる（立ち絵確認）</option></select>
+            <label class="row" style="gap:4px">濃さ<input type="range" class="ref-alpha" min="10" max="100" value="75" aria-label="下敷きの不透明度"></label>
+          </div>
+        </div>
         <label class="row" style="gap:6px;margin-top:10px"><input id="outAudio" type="checkbox" checked> 曲を動画に含める</label>
         <div class="rng-row"><span class="rng-lab">書き出す範囲</span><select class="rngFrom" aria-label="書き出す範囲の最初の行"></select><span class="muted">〜</span><select class="rngTo" aria-label="書き出す範囲の最後の行"></select><span class="rngInfo muted mono"></span></div>
         <div class="outbtns">
