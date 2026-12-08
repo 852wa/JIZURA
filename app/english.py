@@ -1,6 +1,10 @@
 """English copy for the browser edition. The Japanese source stays authoritative."""
 
 BODY = {
+    '末尾の余韻(秒)': 'Tail after end (s)',
+    '映像フェード(秒)': 'Video fade-out (s)',
+    '音声フェード(秒)': 'Audio fade-out (s)',
+    '最後の歌詞＋余韻で終える': 'End after last line + tail',
     '追加分2の演出も使う': 'Include new effects 2',
     '<small>v0.12 で追加した部品（「追2」印）。文字PV系・キネティック・ホラー・和風の新しい部品は、それぞれのスイッチもオンのときに使います</small>': '<small>Parts added in v0.12 (marked E2). The new typographic, kinetic, horror and Japanese-motif parts are used only when their own switch is on as well</small>',
     'title="LRC ファイル（タイムスタンプ付きの歌詞）や字幕ファイル（SRT / VTT）を読み込み、今の歌詞と置き換えます（「元に戻す」で戻せます）。ファイルを画面にドロップしても読み込めます">LRC / SRT を読み込む': 'title="Load an LRC file (lyrics with time stamps) or subtitles (SRT / VTT) in place of the current lyrics (Undo brings them back). You can also drop the file on the window">Load LRC / SRT',
@@ -299,6 +303,7 @@ UI = {
     '準備中…': 'Preparing…', '完成 ': 'Done: ', '秒': 's',
     '（保存はキャンセルされました）': ' (save canceled)', 'エラー: ': 'Error: ',
     '追加分の演出：使わない（最初の公開版の演出だけ）': 'New effects: off (original set only)',
+    '最後の行の長さ（秒）': 'Last line duration (s)',
     '追加分の演出：使う': 'New effects: on',
     '和風の演出：使わない（おまかせ・シャッフルで選ばれません）': 'Japanese motifs: off for random picks',
     '和風の演出：使う': 'Japanese motifs: on',

@@ -73,9 +73,11 @@ J.analyzeAudio = async (file) => {
 
 /* 16-bit PCM WAV of an AudioBuffer, cut / padded to `duration` seconds (the soundtrack next to an MP4 whose
    audio track some players cannot play, or when the browser has no audio encoder) */
-J.audioWav = (buffer, duration, offset = 0) => {
+J.audioWav = (buffer, duration, offset = 0, fadeOut = 0) => {
   const sr = buffer.sampleRate, chn = Math.min(2, buffer.numberOfChannels);
-  const n = Math.max(1, Math.round((duration > 0 ? duration : buffer.duration) * sr));
+  const dur = duration > 0 ? duration : buffer.duration;
+  const n = Math.max(1, Math.round(dur * sr));
+  const fadeSamples = fadeOut > 0 ? Math.min(n, Math.round(fadeOut * sr)) : 0;
   const bytes = n * chn * 2, ab = new ArrayBuffer(44 + bytes), v = new DataView(ab);
   const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVE'); str(12, 'fmt ');
@@ -83,9 +85,12 @@ J.audioWav = (buffer, duration, offset = 0) => {
   v.setUint32(28, sr * chn * 2, true); v.setUint16(32, chn * 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, bytes, true);
   const ch = []; for (let c = 0; c < chn; c++) ch.push(buffer.getChannelData(c));
   const L = buffer.length, i0 = Math.max(0, Math.round(offset * sr)); let o = 44;
-  for (let i = 0; i < n; i++) for (let c = 0; c < chn; c++) {
-    const j = i + i0, x = j < L ? Math.max(-1, Math.min(1, ch[c][j])) : 0;
-    v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2;
+  for (let i = 0; i < n; i++) {
+    const fg = fadeSamples > 0 && (n - 1 - i) < fadeSamples ? Math.max(0, (n - 1 - i) / fadeSamples) : 1;
+    for (let c = 0; c < chn; c++) {
+      const j = i + i0, x = (j < L ? Math.max(-1, Math.min(1, ch[c][j])) : 0) * fg;
+      v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2;
+    }
   }
   return new Blob([ab], { type: 'audio/wav' });
 };

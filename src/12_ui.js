@@ -83,8 +83,10 @@ const AP = {
   stop() { if (this.src) { try { this.src.stop(); } catch (e) {} try { this.src.disconnect(); } catch (e) {} this.src = null; } },
   time() { return this.ctx ? this.base + (this.ctx.currentTime - this.startAt) * this.rate : 0; },
   /* preview volume only (exports keep the original level) */
+  fade: 1,
   setVol(v, muted) { if (v != null) this.vol = Math.max(0, Math.min(1, v)); if (muted != null) this.muted = !!muted; this.applyVol(); },
-  applyVol() { if (!this.gain) return; const v = this.muted ? 0 : this.vol * this.vol; try { this.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.015); } catch (e) { this.gain.gain.value = v; } },
+  setFade(f) { const nf = Math.max(0, Math.min(1, f == null ? 1 : f)); if (Math.abs(nf - this.fade) > 0.004) { this.fade = nf; this.applyVol(); } },
+  applyVol() { if (!this.gain) return; const v = (this.muted ? 0 : this.vol * this.vol) * (this.fade ?? 1); try { this.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.015); } catch (e) { this.gain.gain.value = v; } },
 };
 /* プレビュー音量: remembered per browser */
 function initVolume() {
@@ -105,6 +107,10 @@ function mergeProject(p) {
   const o = Object.assign(d, p || {});
   o.fx = Object.assign(J.defaultProject().fx, (p && p.fx) || {});
   o.timing = Object.assign(J.defaultProject().timing, (p && p.timing) || {});
+  o.fadeOut = {
+    video: J.clamp(parseFloat(p && p.fadeOut && p.fadeOut.video) || 0, 0, 15),
+    audio: J.clamp(parseFloat(p && p.fadeOut && p.fadeOut.audio) || 0, 0, 15),
+  };
   const en = J.defaultProject().enabled;
   for (const g of Object.keys(en)) en[g] = Object.assign(en[g], ((p && p.enabled) || {})[g] || {});
   o.enabled = en;
@@ -277,6 +283,8 @@ function tick(now) {
       if (S.loop && !S.tap) { seek(range.start); t = range.start; }
       else { pause(); t = Math.min(t, S.plan.duration - 1e-3); if (S.tap) stopTap(); }
     }
+    const fa = !S.tap && S.plan && S.plan.fadeOut ? S.plan.fadeOut.audio || 0 : 0;
+    AP.setFade(fa > 0 && t > S.plan.duration - fa ? (S.plan.duration - t) / fa : 1);
     S.t = t; S.need = true;
     followTlPlayhead();
   }
@@ -296,7 +304,7 @@ function play() {
   S.playing = true; $('btnPlay').textContent = '❚❚'; $('btnPlay').setAttribute('aria-label', '一時停止');
 }
 function pause() {
-  S.playing = false; AP.stop();
+  S.playing = false; AP.stop(); AP.setFade(1);
   $('btnPlay').textContent = '▶'; $('btnPlay').setAttribute('aria-label', '再生'); S.need = true;
 }
 function seek(t) {
@@ -762,11 +770,13 @@ function renderLines() {
     const li = document.createElement('li'); li.className = 'ln' + (ln.interlude ? ' is-inter' : '') + (R && i >= R.from && i <= R.to ? ' in-range' : '');
     const manual = S.project.timing.lineTimes && S.project.timing.lineTimes[i] != null;
     const label = ln.interlude ? `〔間奏${ln.secs ? ' ' + ln.secs + '秒' : ''}〕` : ln.text;
+    const isLast = i === S.plan.lines.length - 1, ownLast = isLast && S.project.timing.lastDur > 0;
     li.innerHTML = `<span class="no">${String(i + 1).padStart(2, '0')}</span>
       <input class="time mono" type="number" step="0.01" min="0" value="${ln.start.toFixed(2)}" title="開始（秒）${manual ? '・手動' : '・自動'}" aria-label="${i + 1}行目の開始秒" style="${manual ? 'border-color:var(--cyan)' : ''}">
       <span class="txt" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
       <div class="meta"><span class="cuts"></span>
       <span class="tools">
+        ${isLast ? `<input class="time last-dur pro-only mono" type="number" step="0.05" min="0.4" value="${(ln.end - ln.start).toFixed(2)}" title="最後の行の長さ（秒）" aria-label="最後の行の長さ（秒）" style="width:52px;${ownLast ? 'border-color:var(--cyan)' : ''}">` : ''}
         <button class="icon ghost edit" title="この行の歌詞を直す" aria-label="${i + 1}行目の歌詞を直す">${ICON.pen}</button>
         ${ln.interlude ? '' : `<select class="ncut" aria-label="${i + 1}行目のカット数">${cutOpts}</select>`}
         ${ln.interlude ? '' : `<select class="lay pro-only" aria-label="レイアウト指定"></select>`}
@@ -793,6 +803,12 @@ function renderLines() {
         if (hi >= lo && (w < lo || w > hi)) { w = J.clamp(w, lo, hi); toast(`前後の行と順番が入れ替わらないよう ${w.toFixed(2)} 秒にしました`); }
         lt[i] = +w.toFixed(3);
       } else delete S.project.timing.lineTimes[i];
+      replan();
+    });
+    if (q('.last-dur')) q('.last-dur').addEventListener('change', e => {
+      const v = parseFloat(e.target.value);
+      pushEdit();
+      S.project.timing.lastDur = isFinite(v) && e.target.value !== '' ? +J.clamp(v, 0.35, 30).toFixed(2) : 0;
       replan();
     });
     q('.txt').addEventListener('click', () => seek(ln.start + 0.001));
@@ -1530,6 +1546,11 @@ function syncOut() {
   $('outAspect').value = S.project.aspect; $('outRes').value = String(S.project.res); $('outFps').value = String(S.project.fps);
   $('eAspect').value = S.project.aspect; $('eRes').value = String(S.project.res); $('eFps').value = String(S.project.fps);
   $('outQuality').value = S.project.quality || 'high'; $('outAudio').checked = S.project.includeAudio !== false;
+  const fo = S.project.fadeOut || {};
+  if ($('outTail')) $('outTail').value = S.project.timing.tail ?? 0.9;
+  if ($('outTailFixed')) $('outTailFixed').checked = !!S.project.timing.tailFixed;
+  if ($('outFadeV')) $('outFadeV').value = fo.video || 0;
+  if ($('outFadeA')) $('outFadeA').value = fo.audio || 0;
   const k = J.keyMode(S.project) || 'off';
   $('outKey').value = k; $('eKey').value = k;
   $('outCenter').checked = $('eCenter').checked = !!S.project.centerFree;
@@ -1600,7 +1621,7 @@ async function runExport(kind) {
       if (r.tried && r.tried.length) txt.textContent += '（最初の方法では失敗したため、別のエンコーダーで書き出しました）';
       // audio that some players cannot play (Opus), or none at all: save the soundtrack as WAV next to it
       if (r.audioWanted && r.audio !== 'aac') {
-        await J.saveFile(baseName() + rangeSuffix() + '_audio.wav', J.audioWav(S.audio.buffer, span.dur, span.t0));
+        await J.saveFile(baseName() + rangeSuffix() + '_audio.wav', J.audioWav(S.audio.buffer, span.dur, span.t0, (plan.fadeOut && plan.fadeOut.audio) || 0));
         txt.textContent += r.audio ? '。このブラウザでは音声が Opus になり、iPhone・QuickTime などでは音が出ないことがあるため、音声を WAV でも保存しました' : '。このブラウザは音声を書き出せないため、音声を WAV で別に保存しました（動画編集ソフトで重ねてください）';
       } else if (S.project.includeAudio !== false && !S.audio && S.project.audioName) txt.textContent += '。曲が読み込まれていないため音声なしです（「曲を読み込む」から読み込み直してください）';
     } else {
@@ -1757,7 +1778,7 @@ function bind() {
   $('offset').addEventListener('change', e => { S.project.timing.offset = Math.max(0, parseFloat(e.target.value) || 0); replan(); });
   $('lineScale').addEventListener('change', e => { S.project.timing.lineScale = J.clamp(parseFloat(e.target.value) || 1, 0.3, 4); replan(); });
   $('snap').addEventListener('change', e => { S.project.timing.snap = e.target.checked; replan(); });
-  $('btnResetTimes').addEventListener('click', () => { S.project.timing.lineTimes = {}; replan(); });
+  $('btnResetTimes').addEventListener('click', () => { S.project.timing.lineTimes = {}; S.project.timing.lastDur = 0; replan(); });
   $('audioFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) loadAudioFile(f); });
   $('btnTap').addEventListener('click', () => (S.tap ? stopTap() : startTap()));
   $('tapBtn').addEventListener('click', tapNow);
@@ -1910,6 +1931,10 @@ function bind() {
     toast(k ? `背景：${k === 'green' ? 'グリーンバック' : 'ブラックバック'}（白い文字と演出だけ）` : '背景：通常（スタイルの配色）');
   }));
   $('outAudio').addEventListener('change', e => { S.project.includeAudio = e.target.checked; autosave(); });
+  if ($('outTail')) $('outTail').addEventListener('change', e => { S.project.timing.tail = J.clamp(parseFloat(e.target.value) || 0, 0, 30); replan(); });
+  if ($('outTailFixed')) $('outTailFixed').addEventListener('change', e => { S.project.timing.tailFixed = e.target.checked; replan(); });
+  if ($('outFadeV')) $('outFadeV').addEventListener('change', e => { S.project.fadeOut = Object.assign({}, S.project.fadeOut, { video: J.clamp(parseFloat(e.target.value) || 0, 0, 15) }); replan(); });
+  if ($('outFadeA')) $('outFadeA').addEventListener('change', e => { S.project.fadeOut = Object.assign({}, S.project.fadeOut, { audio: J.clamp(parseFloat(e.target.value) || 0, 0, 15) }); replan(); });
   document.querySelectorAll('.centerDirSel').forEach(el => el.addEventListener('change', e => {
     S.project.centerDir = e.target.value; syncOut(); replan(); flushSave();
     toast(e.target.value === 'lr' ? '縦長の画面：左右に分けます' : '縦長の画面：上下に分けます');

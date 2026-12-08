@@ -41,6 +41,10 @@ STYLES = {
 }
 
 BODY = {
+    '末尾の余韻(秒)': 'Ekor akhir (dtk)',
+    '映像フェード(秒)': 'Fade-out video (dtk)',
+    '音声フェード(秒)': 'Fade-out audio (dtk)',
+    '最後の歌詞＋余韻で終える': 'Akhiri setelah lirik terakhir + ekor',
     '追加分2の演出も使う': 'Sertakan efek baru 2',
     '<small>v0.12 で追加した部品（「追2」印）。文字PV系・キネティック・ホラー・和風の新しい部品は、それぞれのスイッチもオンのときに使います</small>': '<small>Komponen yang ditambahkan di v0.12 (bertanda E2). Komponen tipografi, kinetik, horor, dan motif Jepang yang baru hanya dipakai bila sakelarnya sendiri juga menyala</small>',
     'title="LRC ファイル（タイムスタンプ付きの歌詞）や字幕ファイル（SRT / VTT）を読み込み、今の歌詞と置き換えます（「元に戻す」で戻せます）。ファイルを画面にドロップしても読み込めます">LRC / SRT を読み込む': 'title="Muat file LRC (lirik dengan cap waktu) atau subtitle (SRT / VTT) untuk mengganti lirik sekarang (Urungkan mengembalikannya). File juga bisa dijatuhkan ke jendela">Muat LRC / SRT',
@@ -209,6 +213,7 @@ BODY = {
 }
 
 UI = {
+    '最後の行の長さ（秒）': 'Durasi baris terakhir (dtk)',
     "'追加分2の演出：使う'": "'Efek baru 2: aktif'",
     "'追加分2の演出：使わない'": "'Efek baru 2: nonaktif'",
     "{ name: '追加分2', badge: '追2' }": "{ name: 'Baru 2', badge: 'E2' }",
