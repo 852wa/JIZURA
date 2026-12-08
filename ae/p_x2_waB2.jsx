@@ -333,7 +333,7 @@ function awzb2_cam(cam, o) {
     for (i = 0; i < C.length; i++) {
         lag = 0; try { lag = C[i].startTime || 0; } catch (err) { lag = 0; }
         LG = 'var LAG=' + jzN(Math.max(0, lag)) + ';';
-        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
+        if (o.skx) { e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Skew'); jzEP(e, 7, 90); jzEX(e, 6, F + LG + '-CAM(time-LAG)[5]'); }
         if (lag > 0.001) {
             e = jzEffect(C[i], 'ADBE Geometry2', 'JZ Cam Lag'); jzEP(e, 3, 0);
             jzEX(e, 2, F + LG + 'var a=CAM(time),b=CAM(time-LAG);[value[0]+(b[0]-a[0])/a[2],value[1]+(b[1]-a[1])/a[3]]');

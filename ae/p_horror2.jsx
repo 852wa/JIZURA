@@ -316,7 +316,8 @@ jzReg('layout', 'hrWrongShadow', {
         jzSetExpr(jzXf(SH, 'ADBE Rotate Z'), TH0 + 'posterizeTime(12);seedRandom(' + (s % 9973) + '+Math.floor(time*12),true);var tw=random()<0.05?random(-1,1)*8:0;value+' + jzN(dir * lean) + '*nz(time*0.25+3,' + (sd + 4) + ')+tw');
         jzSetExpr(jzXf(SH, 'ADBE Opacity'), lamp + '85*Lm');
         var tf = jzEffect(SH, 'ADBE Geometry2', 'hr Shadow Skew');
-        jzEX(tf, 6, TH0 + 'nz(time*0.2,' + (sd + 5) + ')*10');
+        jzEP(tf, 7, 90);
+        jzEX(tf, 6, TH0 + '-nz(time*0.2,' + (sd + 5) + ')*10');
         var bl = jzEffect(SH, 'ADBE Gaussian Blur 2', 'hr Shadow Soft'); jzEP(bl, 1, Math.max(1, jzFontSize(SH) * 0.03));
         jzNoGhost(SH); jzNoGhost(PL);
         L.moveToBeginning();

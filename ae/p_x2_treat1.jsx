@@ -585,7 +585,7 @@ jzReg('treat', 'xoFloorShadow', {
         m.property('ADBE Mask Feather').setValue([0, s * 0.7]);
         var tf = jzEffect(D, 'ADBE Geometry2', 'JZ Floor slant');
         jzEP(tf, 1, [A[0], yb]); jzEP(tf, 2, [A[0], yb]);
-        jzEP(tf, 6, Math.atan(axo_p(P, 'sk', 0.7) * k * Math.abs(sy / (sx || 1))) * 180 / Math.PI); jzEP(tf, 7, 0);
+        jzEP(tf, 6, Math.atan(axo_p(P, 'sk', 0.7) * k * Math.abs(sy / (sx || 1))) * 180 / Math.PI); jzEP(tf, 7, 90);
         jzEX(tf, 9, HD + '100*oc(cl((time-DL-0.04)/0.45))*' + AXO_OUT + (axo_rnd(L) ? '*' + AXO_REST : ''));
     }
 });

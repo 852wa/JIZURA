@@ -71,6 +71,7 @@ for (const id of ids) {
     else if (G === 'fx') { const m = JZ.jzMeta('fx', id); plan.events.push({ t: c.start + 0.4, type: id, amp: m.amp || 1, dur: (m.dur || 4) / 24 }); }
     else if (G === 'trans') { if (cuts.length < 2 || Math.abs(cuts[cuts.length - 2].end - c.start) > 0.06) { issues.add('(test plan had no adjacent cuts)'); continue; } c.trans = id; c.transP = JZ.jzPlanOf('trans', id, rng, st); c.transDur = Math.min(0.6, (JZ.jzMeta('trans', id).dur || 0.35)); c.enter = 'cut'; cuts[cuts.length - 2].exit = 'cut'; }
     try { JZ.jzBuild(plan, {}); } catch (e) { issues.add('BUILD ' + e.message); }
+    AEOM.checkGeometrySkew(env);
     Array.from(JZ.log()).forEach(w => issues.add(w));
     env.stats.problems.forEach(p => issues.add(p));
     if (env.stats.invalidRefs) { issues.add('invalid references accessed (maybe swallowed by try/catch): ' + env.stats.invalidRefs + ' (may come from another part of the test plan)'); env.stats.invalidRefs = 0; }

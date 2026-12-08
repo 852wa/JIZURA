@@ -4,14 +4,14 @@
 // (helpers: see ae/p_x2_layD1.jsx — both files are needed together)
 
 // Transform effect on a text layer about the comp point (X, Y): skew (degrees, expression) and optional height scale (percent,
-// expression). A shear x' = x + c*y is Skew = -atan(c) (same convention as the affine helpers of the layoutsD port).
+// expression). A shear x' = x + c*y is Skew = -atan(c) with Skew Axis = 90 (ADBE Geometry2's axis is 90 deg from shape group Skew Axis 0).
 function axd_shear(L, X, Y, skewEx, scYEx) {
     var A = jzXf(L, 'ADBE Anchor Point').value, P = jzXf(L, 'ADBE Position').value, e = jzEffect(L, 'ADBE Geometry2', 'JZ Shear');
     if (!e) return null;
     var pt = [A[0] + (X - P[0]), A[1] + (Y - P[1])];
     jzEP(e, 1, pt); jzEP(e, 2, pt); jzEP(e, 3, 0);
     if (scYEx) jzEX(e, 4, scYEx);
-    jzEX(e, 6, skewEx); jzEP(e, 7, 0);
+    jzEX(e, 6, skewEx); jzEP(e, 7, 90);
     return e;
 }
 

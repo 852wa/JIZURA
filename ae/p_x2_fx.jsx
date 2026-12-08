@@ -163,7 +163,7 @@ jzReg('fx', 'xrShearSnap', { build: function (f, ev) {
     var W = f.W, H = f.H, s = axr_S(ev), sg = axr_r(s, 1) < 0.5 ? 1 : -1, hor = axr_r(s, 2) < 0.75;
     var hd = axr_hd(f, ev, ',K=' + jzN(sg * 0.24 * axr_amp1(ev) * (hor ? 1 : 0.55))) + 'var sk=K*spring(p,0.2);sk=Math.abs(sk)<0.0015?0:sk;var dg=-Math.atan(sk)*180/Math.PI;\n';
     var L = jzAdjLayer(f.comp, 'JZ FX xrShearSnap', ev.t, ev.dur);
-    var tr = axr_xf(L, 'JZ Shear', [W / 2, H / 2]); jzEP(tr, 7, hor ? 0 : 90); jzEX(tr, 6, hd + 'dg');
+    var tr = axr_xf(L, 'JZ Shear', [W / 2, H / 2]); jzEP(tr, 7, hor ? 90 : 0); jzEX(tr, 6, hd + 'dg');
     // background where the leaning frame leaves the edges: everything outside a frame-sized rectangle that leans the same way
     var S = jzEvShape(f.comp, 'JZ FX xrShearSnap margins', ev.t, ev.dur), g = jzGrp(S, 'margins');
     jzAddRect(g, W * 4, H * 4, 0, 0, 0); jzAddRect(g, W, H, 0, 0, 0);

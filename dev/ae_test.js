@@ -30,6 +30,7 @@ function load() {
 }
 try { require('acorn').parse(SRC, { ecmaVersion: 3 }); } catch (e) { console.log('ES3 SYNTAX ERROR', e.message, JSON.stringify(SRC.slice(e.pos - 100, e.pos + 40))); process.exit(1); }
 function account(env, label, JZ) {
+  AEOM.checkGeometrySkew(env);
   const s = env.stats;
   total.builds++; total.comps += s.comps; total.layers += s.layers; total.exprs += s.exprs; total.animators += s.animators;
   for (const [k, v] of Object.entries(s.effects)) total.effects[k] = (total.effects[k] || 0) + v;
@@ -98,6 +99,66 @@ for (const jp of jsons) {
   fallbacks += JZ.fallbacks();
   account(env, P.basename(jp), JZ);
 }
+// Geometry2 vs Vector Skew Axis parity (Issue #57): verify real-AE 90° axis offset on xrShearSnap, italic, xoFloorShadow, affine layouts & camera skew
+{
+  // 1. Matrix equivalence: Geometry2 at axis 90° matches Vector Skew at axis 0° (horizontal shear), and Geometry2 at 0° matches Vector at 90° (vertical)
+  for (const [gAx, vAx] of [[90, 0], [0, 90]]) {
+    const gm = AEOM.geometry2SkewMatrix(18, gAx), vm = AEOM.vectorSkewMatrix(18, vAx);
+    if (Math.hypot(gm.a - vm.a, gm.b - vm.b, gm.c - vm.c, gm.d - vm.d) > 1e-9)
+      total.problems.push(`skew matrix mismatch for geomAxis=${gAx} vs vecAxis=${vAx}`);
+  }
+  // 2. xrShearSnap: adjustment layer Transform skew axis must match the margin shape's Vector Skew Axis (hor ? 90 vs 0 : 0 vs 90)
+  let sawHor = 0, sawVert = 0;
+  for (let sd = 1; sd <= 24 && (!sawHor || !sawVert); sd++) {
+    const { env, JZ } = load();
+    const plan = JZ.jzMakePlan({ lyrics: 'テスト', title: '', artist: '', style: 'noir', seed: sd, fx: { motion: 0.8, glitch: 0.7, chroma: 0, decor: 0, density: 0.2, texture: 0, bgSwitch: 0, onTwos: true, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+    plan.events = [{ t: 0.5 + sd * 0.03, type: 'xrShearSnap', amp: 1, dur: 6 / 24 }];
+    JZ.jzBuild(plan, { light: true });
+    account(env, 'skew:xrShearSnap:' + sd, JZ);
+    const main = env.comps[0];
+    const adj = main._layers.find(l => l.name === 'JZ FX xrShearSnap');
+    const shp = main._layers.find(l => l.name === 'JZ FX xrShearSnap margins');
+    const gAx = adj.children.find(x => x.matchName === 'ADBE Effect Parade').children[0].children[6].value;
+    const vAx = shp.children.find(x => x.matchName === 'ADBE Root Vectors Group').children[0].children.find(x => x.matchName === 'ADBE Vector Transform Group').children.find(x => x.matchName === 'ADBE Vector Skew Axis').value;
+    const gm = AEOM.geometry2SkewMatrix(15, gAx), vm = AEOM.vectorSkewMatrix(15, vAx);
+    if (Math.hypot(gm.a - vm.a, gm.b - vm.b, gm.c - vm.c, gm.d - vm.d) > 1e-9)
+      total.problems.push(`xrShearSnap seed=${sd}: Transform axis ${gAx} does not match margin Vector axis ${vAx}`);
+    if (vAx === 0) sawHor++; else sawVert++;
+  }
+  if (!sawHor || !sawVert) total.problems.push('xrShearSnap test did not cover both horizontal and vertical branches');
+  // 3. Targeted build of horizontal-shear parts: every Geometry2 with Skew must use Skew Axis 90°
+  for (const spec of [
+    { label: 'treat:italic', mod: c => { c.treat = 'italic'; c.treatP = { a: 13 }; } },
+    { label: 'treat:xoFloorShadow', mod: c => { c.treat = 'xoFloorShadow'; c.treatP = { k: 0.5, sk: 0.7, a: 0.8 }; } },
+    { label: 'layout:hrWrongShadow', mod: c => { c.layout = 'hrWrongShadow'; c.params = { k: 1.7, turn: 0.5, dir: 1, lean: 6 }; } },
+    { label: 'layout:xdSunShadow', mod: c => { c.layout = 'xdSunShadow'; c.params = { dir: 1, sun: true, style: 'fill' }; } },
+    { label: 'layout:xdSkewSweep', mod: c => { c.layout = 'xdSkewSweep'; c.params = { dir: 1, K: 4, total: 40, style: 'outline' }; } },
+    { label: 'layout:cube', mod: c => { c.layout = 'cube'; } },
+    { label: 'layout:xbShear', mod: c => { c.layout = 'xbShear'; } },
+    { label: 'cam:vertigo', mod: c => { c.cam = 'vertigo'; } },
+    { label: 'cam:knShearKick', mod: c => { c.cam = 'knShearKick'; } },
+  ]) {
+    const { env, JZ } = load();
+    const plan = JZ.jzMakePlan({ lyrics: 'ほどけた声が鳴った', title: '', artist: '', style: 'noir', seed: 5, fx: { motion: 0.8, glitch: 0, chroma: 0.7, decor: 0, density: 0.2, texture: 0, bgSwitch: 0, onTwos: true, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+    plan.events = [];
+    spec.mod(plan.cuts[0]);
+    JZ.jzBuild(plan, {});
+    account(env, 'skew:' + spec.label, JZ);
+    let checked = 0;
+    for (const comp of env.comps) for (const L of comp._layers) {
+      const ep = L.children.find(x => x.matchName === 'ADBE Effect Parade');
+      if (!ep) continue;
+      for (const fx of ep.children) if (fx.matchName === 'ADBE Geometry2') {
+        const sk = fx.children[5], ax = fx.children[6];
+        if (sk._v !== 0 || sk.keys.length > 0 || sk._expr) {
+          checked++;
+          if (ax.value !== 90) total.problems.push(`${spec.label}: ${fx.name} Skew Axis is ${ax.value}, expected 90`);
+        }
+      }
+    }
+    if (!checked) total.problems.push(`${spec.label}: expected at least one skewed ADBE Geometry2 effect`);
+  }
+}
 console.log('builds', total.builds, 'comps', total.comps, 'layers', total.layers, 'animators', total.animators, 'expressions', total.exprs, jsons.length ? '| json plans ' + jsons.length + ' (fallbacks ' + fallbacks + ')' : '');
 console.log('effects', JSON.stringify(total.effects));
 console.log('used', JSON.stringify(Object.fromEntries(Object.entries(used).map(([g, o]) => [g, Object.keys(o).length]))));
@@ -105,3 +166,4 @@ console.log('unknown matchNames', [...total.unknown]);
 console.log('expr syntax errors', total.exprErrors.length); total.exprErrors.slice(0, 5).forEach(e => console.log('  ', e));
 console.log('problems', total.problems.length); [...new Set(total.problems.map(w => w.replace(/^[^:]+: /, '')))].slice(0, 12).forEach(w => console.log('  ', w));
 console.log('warnings', total.warnings.length); [...new Set(total.warnings.map(w => w.replace(/^[^:]+: /, '')))].slice(0, 20).forEach(w => console.log('  ', w));
+if (total.unknown.size || total.exprErrors.length || total.problems.length || total.warnings.length) process.exit(1);
