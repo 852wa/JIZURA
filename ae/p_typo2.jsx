@@ -296,15 +296,18 @@ jzReg('layout', 'tyLineFocus', {
         var at = line.indexOf(cutT);
         if (at < 0 || line === cutT) {
             line = cutT; same = true;
-            var arr = jzChars(line), ki = aty_keyIndex(arr, 'kanji'), ke = ki;
-            if (jzIsKanji(arr[ki])) { while (ke + 1 < arr.length && jzIsKanji(arr[ke + 1])) ke++; }
-            else { while (ke + 1 < arr.length && ke - ki < 2 && !aty_isSp(arr[ke + 1]) && !jzIsPunct(arr[ke + 1])) ke++; }
-            if (aty_isLatinT(line)) {
-                var re = /\S+/g, mm, bst = null;
-                while ((mm = re.exec(line))) if (!bst || mm[0].length > bst[0].length) bst = mm;
-                if (bst) { ki = jzChars(line.substr(0, bst.index)).length; ke = ki + jzChars(bst[0]).length - 1; }
-            }
-            s0 = nsI(line, ki); s1 = nsI(line, ke + 1);
+            var arr = jzChars(line);
+            if (arr.length) {
+                var ki = aty_keyIndex(arr, 'kanji'), ke = ki;
+                if (jzIsKanji(arr[ki])) { while (ke + 1 < arr.length && jzIsKanji(arr[ke + 1])) ke++; }
+                else { while (ke + 1 < arr.length && ke - ki < 2 && !aty_isSp(arr[ke + 1]) && !jzIsPunct(arr[ke + 1])) ke++; }
+                if (aty_isLatinT(line)) {
+                    var re = /\S+/g, mm, bst = null;
+                    while ((mm = re.exec(line))) if (!bst || mm[0].length > bst[0].length) bst = mm;
+                    if (bst) { ki = jzChars(line.substr(0, bst.index)).length; ke = ki + jzChars(bst[0]).length - 1; }
+                }
+                s0 = nsI(line, ki); s1 = nsI(line, ke + 1);
+            } else { s0 = 0; s1 = 0; }
         } else { s0 = nsI(line, jzChars(line.substr(0, at)).length); s1 = s0 + jzCount(cutT); }
         var nAll = jzCount(line);
         var mt = nAll > (port ? 7 : 12) ? aty_splitL(line, Math.ceil(nAll / Math.ceil(nAll / (port ? 6 : 11)))) : line;

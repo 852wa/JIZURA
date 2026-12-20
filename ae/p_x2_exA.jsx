@@ -164,7 +164,7 @@ function axh_twin(m, tag, pre, fac, text) {
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), axh_hd(m) + (pre || '') + 'PO>0&&PO<0.998?value*(' + (fac || '1') + '):0');
     if (text != null) jzTextDoc(D, function (d) { d.text = text; });
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = text != null ? 'parent.text.sourceText.style.setText(value.text)' : 'parent.text.sourceText.style'; } catch (e2) {}
+    jzLinkTextStyle(D, text != null);
     axh_live(m, D);
     try { D.moveBefore(top); } catch (e3) {}
     return D;

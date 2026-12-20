@@ -866,7 +866,7 @@ jzReg('decor', 'romajiLine', {
         var fs = jzClamp(jzU(ctx) * 0.018, 12 * u, 20 * u), maxW = Math.min(W - m * 2.4, Math.max(bb.w * 1.15, W * 0.4));
         var L = jzText(ctx, str, { font: font, size: fs, color: sc.sub || sc.fg, x: 0, y: 0, align: 'left', track: track });
         var src = L.property('ADBE Text Properties').property('ADBE Text Document');
-        function setT(t2, f2) { var td = src.value; td.text = t2; if (f2) td.fontSize = f2; src.setValue(td); return jzSize(L)[0]; }
+        function setT(t2, f2) { var td = src.value; td.text = t2; if (f2) td.fontSize = jzClamp(f2, 0.1, 1296); src.setValue(td); return jzSize(L)[0]; }
         var tw = jzSize(L)[0];
         if (tw > maxW) { fs = Math.max(10 * u, fs * maxW / tw); tw = setT(str, fs); }
         var guard = 0;

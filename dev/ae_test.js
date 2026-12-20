@@ -226,6 +226,108 @@ for (const jp of jsons) {
       total.problems.push(`JZCEP overwrite leaked project items (${itemsAfterFirst} -> ${cenv.app.project.numItems})`);
     account(cenv, 'cepHost', CJZ);
   }
+
+  // 5. Regression tests: 4K/portrait fontSize cap + scale, camP fallback NaN immunity, empty text, fade-out, jzPatchCut in-wrapper FX & timing guard
+  {
+    // (a) 4K & Portrait fontSize <= 1296 + overflow scale on tzDetail
+    for (const [W, H] of [[3840, 2160], [2160, 3840]]) {
+      const { env, JZ } = load();
+      const plan = JZ.jzMakePlan({ lyrics: '夜\n光', title: '', artist: '', style: 'noir', seed: 5, fx: { motion: 0.5, glitch: 0, chroma: 0, decor: 0, density: 0.2, texture: 0, bgSwitch: 0, onTwos: false, flash: false, hud: false }, width: W, height: H, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+      plan.events = [];
+      plan.cuts[0].layout = 'tzDetail'; plan.cuts[0].params = {}; plan.cuts[0].text = '夜';
+      if (plan.cuts[1]) { plan.cuts[1].layout = 'huge'; plan.cuts[1].params = {}; plan.cuts[1].text = '光'; }
+      JZ.jzBuild(plan, {});
+      account(env, `fontSizeCap:${W}x${H}`, JZ);
+      let foundDetail = false;
+      for (const comp of env.comps) for (const L of comp._layers) {
+        if (L.name === 'detail glyph') {
+          foundDetail = true;
+          const sc = L.property('ADBE Transform Group').property('ADBE Scale').value;
+          if (!(sc[0] > 100 && sc[1] > 100)) total.problems.push(`tzDetail ${W}x${H}: expected detail glyph ADBE Scale > 100, got ${JSON.stringify(sc)}`);
+        }
+      }
+      if (!foundDetail) total.problems.push(`tzDetail ${W}x${H}: detail glyph layer not found`);
+    }
+
+    // (b) Camera fallback camP & axq_p NaN immunity
+    {
+      const { env, JZ } = load();
+      const plan = JZ.jzMakePlan({ lyrics: '最初の光\n次の扉', title: '', artist: '', style: 'noir', seed: 7, fx: { motion: 0.8, glitch: 0, chroma: 0, decor: 0, density: 0.2, texture: 0, bgSwitch: 0, onTwos: true, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+      plan.events = [];
+      plan.cuts[0].cam = 'xqLeafFall'; plan.cuts[0].camP = { dir: 'L' };
+      if (plan.cuts[1]) { plan.cuts[1].cam = 'unknownCamKey'; plan.cuts[1].camP = { dir: 'L' }; }
+      JZ.jzBuild(plan, {});
+      account(env, 'camFallbackNaN', JZ);
+      const walkExpr = (prop) => {
+        if (prop._expr && prop._expr.indexOf('NaN') >= 0) total.problems.push(`camFallbackNaN: NaN in expression on ${prop.name}: ${prop._expr.slice(0, 120)}`);
+        for (const ch of prop.children || []) walkExpr(ch);
+      };
+      for (const comp of env.comps) for (const L of comp._layers) walkExpr(L);
+    }
+
+    // (c) Empty-text layout safety
+    for (const lk of ['tyScaleSteps', 'tyLineFocus', 'kzInchworm']) {
+      const { env, JZ } = load();
+      const plan = JZ.jzMakePlan({ lyrics: 'テスト', title: '', artist: '', style: 'noir', seed: 3, fx: { motion: 0.5, glitch: 0, chroma: 0, decor: 0, density: 0.2, texture: 0, bgSwitch: 0, onTwos: false, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+      plan.events = [];
+      plan.cuts[0].layout = lk; plan.cuts[0].text = ''; plan.cuts[0].params = {};
+      JZ.jzBuild(plan, {});
+      account(env, 'emptyText:' + lk, JZ);
+    }
+
+    // (d) Audio & Video Fade-Out on AE DOM
+    {
+      const { env, JZ } = load();
+      const plan = JZ.jzMakePlan({ lyrics: '夜明けの色を覚えてる\nほどけた声が鳴った', title: 'Fade', artist: '', style: 'noir', seed: 9, fx: { motion: 0.5, glitch: 0, chroma: 0, decor: 0, density: 0.2, texture: 0, bgSwitch: 0, onTwos: false, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: 10, extra: true, wa: true, extra2: true });
+      plan.fadeOut = { video: 1.5, audio: 1.5 };
+      const audioItem = env.app.project._addFootage({ name: 's.wav', path: '/s.wav', duration: 12 });
+      const comp = JZ.jzBuild(plan, { audioItem });
+      account(env, 'fadeOut', JZ);
+      const fo = comp._layers.find(l => l.name === 'JZ Fade Out');
+      const fop = fo && fo.property('ADBE Transform Group').property('ADBE Opacity');
+      if (!fop || !fop._expr || fop._expr.indexOf('u*u*(3-2*u)*100') < 0)
+        total.problems.push('fadeOut: JZ Fade Out missing smoothstep expression');
+      const au = comp._layers.find(l => l.source === audioItem);
+      const alv = au && au.property('ADBE Audio Group') && au.property('ADBE Audio Group').property('ADBE Audio Levels');
+      if (!alv || !alv._expr || alv._expr.indexOf('Math.log(u)/Math.LN10') < 0)
+        total.problems.push('fadeOut: audio layer missing linear-amplitude dB expression on ADBE Audio Levels');
+    }
+
+    // (e) jzPatchCut in-wrapper FX preservation & timing-change guard
+    {
+      const { env, JZ } = load();
+      const plan = JZ.jzMakePlan({ lyrics: '最初の光が差した\n次の扉が開いた', title: 'FxPatch', artist: '', style: 'noir', seed: 13, fx: { motion: 0.8, glitch: 0.3, chroma: 0.7, decor: 0.2, density: 0.2, texture: 0.2, bgSwitch: 0.2, onTwos: true, flash: false, hud: false }, width: 1920, height: 1080, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true });
+      const evT = plan.cuts[0].start + Math.min(0.2, (plan.cuts[0].end - plan.cuts[0].start) * 0.25);
+      plan.events = [{ t: evT, type: 'rgbSplit', amp: 1, dur: 0.25 }];
+      const job = JZ.jzBuildStart(plan, {});
+      while (!job.finished) job.step(null);
+      const comp = job.comp, folder = job.folder;
+      const pr = JZ.jzPatchCut(comp, folder, plan, 0, {});
+      if (!pr || !pr.ok) total.problems.push('fxPatch: jzPatchCut failed: ' + JSON.stringify(pr));
+      const w0 = comp._layers.find(l => String(l.comment || '').indexOf('JZ_CUT_0;') >= 0 && l.name.indexOf('JZ ') !== 0);
+      const hasRed = w0 && w0.source._layers.some(l => l.name === 'JZ FX rgbSplit red');
+      const hasCyan = w0 && w0.source._layers.some(l => l.name === 'JZ FX rgbSplit cyan');
+      if (!hasRed || !hasCyan) total.problems.push('fxPatch: patched wrapper missing JZ FX rgbSplit red/cyan layers');
+      const badPlan = JSON.parse(JSON.stringify(plan));
+      badPlan.cuts[0].end += 0.5;
+      const prBad = JZ.jzPatchCut(comp, folder, badPlan, 0, {});
+      if (!prBad || prBad.ok || prBad.reason !== 'timing') total.problems.push('fxPatch: expected {ok:false, reason:"timing"}, got ' + JSON.stringify(prBad));
+      // Also check CEP host returns ok:false with rebuild message
+      const hostSrc = fs.readFileSync(path.join(ROOT, 'cep', 'host.jsx'), 'utf8').replace(/\r\n/g, '\n');
+      env.ctx.$.global = env.ctx;
+      env.ctx.JZ_CORE = {
+        version: 3, build: JZ.jzBuild, start: JZ.jzBuildStart, patchCut: JZ.jzPatchCut,
+        makePlan: JZ.jzMakePlan, parse: JZ.jzParseJSON, log: JZ.log, fallbacks: JZ.fallbacks,
+        missingFonts: () => [], fontCheckUnavailable: () => false, roleDefault: JZ.JZ_ROLE_DEFAULT, data: JZ.JZ_DATA
+      };
+      vm.runInContext(hostSrc, env.ctx, { filename: 'cep/host.jsx' });
+      env.app.project.activeItem = comp;
+      const rHost = JSON.parse(env.ctx.JZCEP.patchCutFromString(encodeURIComponent(JSON.stringify(badPlan)), 0, false));
+      if (rHost.ok || String(rHost.error || '').indexOf('コンポを生成') < 0)
+        total.problems.push('fxPatch: expected JZCEP.patchCutFromString to reject timing change with rebuild message, got ' + JSON.stringify(rHost));
+      account(env, 'fxPatch', JZ);
+    }
+  }
 }
 console.log('builds', total.builds, 'comps', total.comps, 'layers', total.layers, 'animators', total.animators, 'expressions', total.exprs, jsons.length ? '| json plans ' + jsons.length + ' (fallbacks ' + fallbacks + ')' : '');
 console.log('effects', JSON.stringify(total.effects));

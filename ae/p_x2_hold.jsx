@@ -181,7 +181,7 @@ function axk_twin(m, tag, fac, below, link) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), axk_hd(m) + 'value*(' + fac + ')');
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     try { if (below) D.moveAfter(L); else D.moveBefore(L); } catch (e3) {}
     return D;
 }

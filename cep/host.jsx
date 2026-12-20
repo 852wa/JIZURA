@@ -55,21 +55,38 @@ var JZCEP = (function () {
     }
 
     function aliveItem(it) { try { return !!(it && it.name); } catch (e) { return false; } }
+    function isJizuraComp(c) {
+        if (!c || !(c instanceof CompItem)) return false;
+        var i, L, cm, nm, isCompSrc;
+        for (i = 1; i <= c.numLayers; i++) {
+            L = c.layer(i);
+            cm = ''; try { cm = String(L.comment || ''); } catch (e0) { cm = ''; }
+            if (cm.indexOf('JZ_CUT_') >= 0) return true;
+            nm = String(L.name || '');
+            isCompSrc = false;
+            try { isCompSrc = !!(L.source && (L.source instanceof CompItem)); } catch (e1) { isCompSrc = false; }
+            if (isCompSrc && /^\d\d\d /.test(nm)) return true;
+        }
+        return false;
+    }
     function removeOldBuild(title) {
-        var had = false, i, it, cname = 'JIZURA ' + title, fname = cname + ' cuts';
+        var had = false, i, it, cname = 'JIZURA ' + title, fname = cname + ' cuts', rm = [];
         if (aliveItem(lastFolder)) { try { lastFolder.remove(); had = true; } catch (ef) {} }
         if (aliveItem(lastComp)) { try { lastComp.remove(); had = true; } catch (ec) {} }
         lastComp = null; lastFolder = null;
         if (had) return;
-        // fallback when the panel was reloaded: remove the most recent matching JIZURA comp + cuts folder
+        // fallback when the panel was reloaded: remove all matching JIZURA cuts folders + comps
         for (i = app.project.numItems; i >= 1; i--) {
             it = app.project.item(i);
-            try { if (it && !(it instanceof CompItem) && it.name === fname && typeof it.remove === 'function') { it.remove(); break; } } catch (e1) {}
+            try { if (it && (it instanceof FolderItem) && it.name === fname) rm.push(it); } catch (e1) {}
         }
+        for (i = 0; i < rm.length; i++) { try { rm[i].remove(); } catch (e1r) {} }
+        rm = [];
         for (i = app.project.numItems; i >= 1; i--) {
             it = app.project.item(i);
-            try { if (it && (it instanceof CompItem) && it.name === cname) { it.remove(); break; } } catch (e2) {}
+            try { if (it && (it instanceof CompItem) && it.name === cname) rm.push(it); } catch (e2) {}
         }
+        for (i = 0; i < rm.length; i++) { try { rm[i].remove(); } catch (e2r) {} }
     }
 
     // ---- building runs as a job in short steps (the panel calls step() again and again), so After Effects gets
@@ -103,31 +120,50 @@ var JZCEP = (function () {
             fallbacks: C.fallbacks(), notes: notes, notesTotal: log.length, audio: jobAudio, missingFonts: C.missingFonts ? C.missingFonts() : [], fontCheck: !(C.fontCheckUnavailable && C.fontCheckUnavailable()) };
     }
     function patchCut(s, ci, light) {
-        var C, plan;
+        var C, plan, idx = ci | 0;
         try { C = core(); } catch (e0) { return fail('engine: ' + e0.toString()); }
         if (!C.patchCut) return fail('engine: jizura_core.jsx is too old — reinstall the panel');
         try { plan = C.parse(s); } catch (e1) { return fail('JSON: ' + e1.toString()); }
         if (!plan || !plan.cuts || !plan.style) return fail('JIZURA の構成データではありません');
-        var comp = aliveItem(lastComp) ? lastComp : activeComp();
+        var ac = activeComp();
+        var comp = (ac && ac !== lastComp && isJizuraComp(ac)) ? ac : (aliveItem(lastComp) ? lastComp : ac);
         if (!comp) return fail('先にこのパネルでコンポを作るか、更新したい JIZURA コンポを開いてください');
-        if (lastPlan && comp === lastComp && lastPlan.cuts && lastPlan.cuts.length !== plan.cuts.length)
-            return fail('カット数が変わっているため、一度「コンポを生成」を実行してください');
+        if (lastPlan && comp === lastComp && lastPlan.cuts) {
+            if (lastPlan.cuts.length !== plan.cuts.length)
+                return fail('カット数が変わっているため、一度「コンポを生成」を実行してください');
+            var badTiming = (lastPlan.keyBg || null) !== (plan.keyBg || null) ||
+                !!lastPlan.centerFree !== !!plan.centerFree ||
+                (+lastPlan.audioOffset || 0) !== (+plan.audioOffset || 0);
+            if (!badTiming && idx >= 0 && idx < plan.cuts.length) {
+                var oc = lastPlan.cuts[idx], nc = plan.cuts[idx];
+                if (!oc || !nc || oc.line !== nc.line ||
+                    Math.abs(oc.start - nc.start) > 0.02 ||
+                    Math.abs(oc.end - nc.end) > 0.02 ||
+                    (oc.trans || null) !== (nc.trans || null)) badTiming = true;
+                if (!badTiming && idx + 1 < plan.cuts.length) {
+                    var onx = lastPlan.cuts[idx + 1], nnx = plan.cuts[idx + 1];
+                    if ((onx && onx.trans || null) !== (nnx && nnx.trans || null)) badTiming = true;
+                }
+            }
+            if (badTiming) return fail('カットの時刻・つなぎ・背景設定が変わっているため、一度「コンポを生成」を実行してください');
+        }
         var t0 = new Date().getTime(), res = null, err = null;
         var fld = (comp === lastComp && aliveItem(lastFolder)) ? lastFolder : null;
         app.beginUndoGroup('JIZURA');
-        try { res = C.patchCut(comp, fld, plan, ci | 0, { roles: roles(C), light: !!light }); }
+        try { res = C.patchCut(comp, fld, plan, idx, { roles: roles(C), light: !!light }); }
         catch (e2) { err = e2.toString() + (e2.line ? ' (line ' + e2.line + ')' : ''); }
         finally { app.endUndoGroup(); }
         if (err) return fail(err);
         if (!res || !res.ok) {
             if (res && res.reason === 'count') return fail('カット数が変わっているため、一度「コンポを生成」を実行してください');
+            if (res && res.reason === 'timing') return fail('カットの時刻・つなぎ・背景設定が変わっているため、一度「コンポを生成」を実行してください');
             if (res && res.reason === 'missing') return fail('このカットに対応するレイヤーが見つかりません（一度「コンポを生成」を実行してください）');
             return fail('このカットを更新できませんでした');
         }
         lastComp = comp; if (res.folder) lastFolder = res.folder; lastPlan = plan;
         var log = C.log() || [], notes = [];
         for (var i = 0; i < log.length && i < 20; i++) notes.push(String(log[i]));
-        return str({ ok: true, name: comp.name, layer: res.layerName, cut: (ci | 0) + 1, total: plan.cuts.length, secs: (new Date().getTime() - t0) / 1000,
+        return str({ ok: true, name: comp.name, layer: res.layerName, cut: idx + 1, total: plan.cuts.length, secs: (new Date().getTime() - t0) / 1000,
             fallbacks: C.fallbacks(), notes: notes, notesTotal: log.length, missingFonts: C.missingFonts ? C.missingFonts() : [], fontCheck: !(C.fontCheckUnavailable && C.fontCheckUnavailable()) });
     }
     function step(ms) {
@@ -181,14 +217,20 @@ var JZCEP = (function () {
             return str({ ok: true, id: L.source.id, name: L.source.name, path: L.source.file.fsName, start: L.startTime, comp: c.name });
         },
         // marker times → line start times (seconds from the start of the song)
-        markers: function () {
+        markers: function (audioId) {
             var c = activeComp();
             if (!c) return fail('コンポを開いてください');
             var L = c.selectedLayers.length ? c.selectedLayers[0] : null, mk = null, src = 'comp', i;
             try { if (L && L.property('ADBE Marker').numKeys > 0) { mk = L.property('ADBE Marker'); src = 'layer'; } } catch (e) {}
             if (!mk) mk = c.markerProperty;
             if (!mk || mk.numKeys < 1) return fail('マーカーが見つかりません（曲のレイヤーかコンポにマーカーを打ってください）');
-            var A = audioLayerOf(c), off = A ? A.startTime : 0, t = [];
+            var A = audioLayerOf(c);
+            if (!A && audioId) {
+                for (i = 1; i <= c.numLayers; i++) {
+                    try { var cl = c.layer(i); if (cl.source && cl.source.id === audioId) { A = cl; break; } } catch (ea) {}
+                }
+            }
+            var off = A ? A.startTime : 0, t = [];
             for (i = 1; i <= mk.numKeys; i++) t.push(Math.max(0, mk.keyTime(i) - off));
             return str({ ok: true, source: src, times: t, offset: off });
         },

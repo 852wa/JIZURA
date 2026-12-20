@@ -201,7 +201,7 @@ function xb2_twin(m, tag, pre, opEx, posEx, below) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), posEx ? xb2_hd(m) + (pre || '') + posEx : 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), xb2_hd(m) + (pre || '') + 'PO>0&&PO<0.998?value*(' + (opEx || '1') + '):0');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e4) {}
+    jzLinkTextStyle(D, false);
     xb2_live(m, D);
     return D;
 }

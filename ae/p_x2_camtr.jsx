@@ -34,7 +34,11 @@ function axq_px(cam) {
     var W = cam.W || 1920, H = cam.H || 1080, r = W / H;
     return Math.min(W, H) / ((Math.abs(r - 1) < 0.02 || Math.abs(r - 0.8) < 0.02) ? 1440 : 1080);
 }
-function axq_p(P, k, d) { return (P && P[k]) ? P[k] : d; }      // the browser's `Q.k || d`
+function axq_p(P, k, d) {
+    if (!P || P[k] == null || P[k] === '') return d;
+    if (typeof d === 'number') return (typeof P[k] === 'number' && isFinite(P[k])) ? P[k] : d;
+    return P[k] ? P[k] : d;
+}
 function axq_n(v) { return '(' + jzN(v) + ')'; }
 function axq_dur(cam) { return Math.max(0.01, (cam.cut && cam.cut.dur) || 3); }
 function axq_seed(cam) { return ((cam.cut && cam.cut.seed) || 0) | 0; }

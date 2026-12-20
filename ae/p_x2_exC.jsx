@@ -180,7 +180,7 @@ function axj_twin(m, tag, link, after) {
     D.parent = L;
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     axj_live(m, D);
     try { if (after) D.moveAfter(after); else D.moveBefore(axj_top(m)); } catch (e3) {}
     return D;

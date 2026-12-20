@@ -157,7 +157,7 @@ function axg_twin(m, B, tag, below, link) {
     D.parent = L;
     tr.property('ADBE Anchor Point').setValue([B.lcx, B.lcy]); tr.property('ADBE Position').setValue([B.lcx, B.lcy]);
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     axg_live(m, D);
     try { if (below) D.moveAfter(L); else D.moveBefore(axg_top(m)); } catch (e3) {}
     return D;

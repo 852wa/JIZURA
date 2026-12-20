@@ -307,7 +307,7 @@ function jzUI(thisObj) {
             if (JZ_FALLBACKS > 0) {
                 note = (note ? note + ' / ' : '') + 'このパネルに無い表現 ' + JZ_FALLBACKS + ' 箇所を、近い表現で作りました';
                 alert('JIZURA：この JSON には、このパネルが作れない表現が ' + JZ_FALLBACKS + ' 箇所あり、近い表現に置き換えました。\n\n' + JZ_FALLBACK_KEYS.slice(0, 12).join(', ') +
-                    '\n\nブラウザ版より古いパネルを使っている可能性があります。最新の JIZURA_AE.jsx（v' + JZ_PANEL_VERSION + '・860 部品）に差し替えて、After Effects を再起動してください。');
+                    '\n\nブラウザ版より古いパネルを使っている可能性があります。最新の JIZURA_AE.jsx（v' + JZ_PANEL_VERSION + '・' + jzPartsCount() + ' 部品）に差し替えて、After Effects を再起動してください。');
             }
             report(comp, t0, jobLabel(note ? '置換あり' : '', job));
             if (note) status.helpTip = note;

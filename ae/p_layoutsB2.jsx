@@ -321,7 +321,7 @@ jzReg('layout', 'circleWords', {
             str = chs.join('');
             var T = lb2_ng(jzText(ctx, str, { font: rf, size: f, color: k === 0 ? sc.fg : sc.sub, x: 0, y: 0, align: 'left' }));
             var w0 = jzRect(T).width, extra = (Math.PI * 2 * (R - f * 0.36) - w0) / chs.length;
-            jzTextDoc(T, function (td) { td.tracking = Math.round(extra / f * 1000); });
+            jzTextDoc(T, function (td) { td.tracking = Math.round(jzClamp(extra / f * 1000, -1000, 1000)); });
             jzTextOnPath(T, jzCircleShape(cx, cy, R - f * 0.36), null, ctx);
             var fl = [], anyStar = false; for (i = 0; i < chs.length; i++) { fl.push(chs[i] === '✦'); if (chs[i] === '✦') anyStar = true; }
             if (anyStar) jzCharColors(T, sc.accent, fl, 'JZ Star');

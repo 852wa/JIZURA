@@ -112,6 +112,9 @@ async function patchCutInAE() {
     const range = UI.exportRange ? UI.exportRange() : null;
     const plan = J.planForAE(S.plan, S.project, range), cuts = plan.cuts || [];
     if (!cuts.length) { status('選んだ範囲にカットがありません', true); return; }
+    if (plan.range && ((S.t || 0) < plan.range.t0 - 1e-3 || (S.t || 0) > plan.range.t1 + 1e-3)) {
+      status('再生位置が書き出す範囲の外にあります', true); toast('再生位置が書き出す範囲の外にあります'); return;
+    }
     const relT = (S.t || 0) - (+plan.audioOffset || 0);
     let ci = cuts.findIndex(c => relT >= c.start - 1e-4 && relT < c.end);
     if (ci < 0) { for (let i = cuts.length - 1; i >= 0; i--) if (cuts[i].start <= relT) { ci = i; break; } }
@@ -133,6 +136,8 @@ async function patchCutInAE() {
       let m = `「${r.name}」のカット #${r.cut}（${r.layer}）を更新しました（${(+r.secs).toFixed(1)} 秒）`;
       if (r.fallbacks > 0) m += ` / 近い表現で置換 ${r.fallbacks} 箇所`;
       if (r.notesTotal > 0) m += ` / 注意 ${r.notesTotal} 件`;
+      if (r.missingFonts && r.missingFonts.length) m += ` / この PC に無い書体（${r.missingFonts.join('・')}）は近い書体で作りました。Google Fonts から入れて AE を再起動すると、同じ書体になります`;
+      if (r.fontCheck === false) m += ' / この AE（2024 より前）では書体の有無を確認できないため、スクリプト版パネルの「フォント」タブの書体（未設定なら游ゴシック・游明朝）で作りました';
       status(m); toast('今のカットを更新しました');
       if (r.notes && r.notes.length) console.warn('JIZURA AE notes', r.notes);
     } else {
@@ -176,7 +181,7 @@ async function useAEAudio() {
 }
 async function useAEMarkers() {
   if (!(await connect())) return;
-  const r = parse(await ev('JZCEP.markers()'));
+  const r = parse(await ev('JZCEP.markers(' + (aeAudio ? (aeAudio.id | 0) : 0) + ')'));
   if (!r.ok) { toast(r.error); status(r.error, true); return; }
   const n = S.plan.lines.length, lt = {};
   r.times.slice(0, n).forEach((t, i) => { lt[i] = +(+t).toFixed(3); });

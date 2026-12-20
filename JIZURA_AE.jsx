@@ -271,7 +271,7 @@ function jzFitsN(k, n) { var m = jzMeta('layout', k); if (!m.fits) return true; 
 var JZLOG = [];
 function jzWarn(m) { if (JZLOG.length < 400) JZLOG.push(m); }
 // number for expression source; negatives are parenthesised so 'a-' + jzN(-2) never becomes the syntax error 'a--2'
-function jzN(x) { var v = Math.round(x * 10000) / 10000; return v < 0 ? '(' + String(v) + ')' : String(v); }
+function jzN(x) { var n = Number(x); if (!isFinite(n)) n = 0; var v = Math.round(n * 10000) / 10000; return v < 0 ? '(' + String(v) + ')' : String(v); }
 
 // ---- fonts: map JIZURA font keys to PostScript names, verify when the API exists
 var JZ_FONT_CANDIDATES = {
@@ -422,6 +422,17 @@ function jzMissingFonts() {
 }
 
 // ---- text layers
+function jzClampTD(td) {
+    td.tracking = Math.round(jzClamp(td.tracking || 0, -1000, 1000));
+    if (td.applyStroke && !(td.strokeWidth >= 0 && isFinite(td.strokeWidth))) td.strokeWidth = 0;
+    if (td.autoLeading === false && !(td.leading >= 0.1 && isFinite(td.leading))) td.leading = Math.max(0.1, (td.fontSize || 36) * 1.2);
+}
+function jzLinkTextStyle(D, keepText) {
+    try {
+        D.property('ADBE Text Properties').property('ADBE Text Document').expression =
+            keepText ? 'try{parent.text.sourceText.style.setText(value.text)}catch(e){value}' : 'try{parent.text.sourceText.style}catch(e){value}';
+    } catch (e) {}
+}
 function jzText(ctx, str, o) {
     var comp = ctx.comp;
     var L = comp.layers.addText(str);
@@ -430,22 +441,29 @@ function jzText(ctx, str, o) {
     var td = src.value;
     try { td.resetCharStyle(); } catch (e1) {}
     try { td.resetParagraphStyle(); } catch (e2) {}
-    td.fontSize = Math.max(1, o.size || 100);
+    var want = Math.max(0.1, isFinite(o.size) && o.size > 0 ? o.size : 100);
+    var ov0 = want > 1296 ? want / 1296 : 1;
+    td.fontSize = want / ov0;
     var f = jzFont(o.font || 'display', ctx.roles);
     try { td.font = f; } catch (e3) { jzWarn('font not set: ' + f); }
     td.applyFill = o.fill !== false;
     if (td.applyFill) td.fillColor = jzHex(o.color || '#ffffff');
-    if (o.stroke) { td.applyStroke = true; td.strokeColor = jzHex(o.strokeColor || o.color || '#ffffff'); td.strokeWidth = o.stroke; try { td.strokeOverFill = !!o.strokeOver; } catch (e4) {} }
+    if (o.stroke) { td.applyStroke = true; td.strokeColor = jzHex(o.strokeColor || o.color || '#ffffff'); td.strokeWidth = o.stroke / ov0; try { td.strokeOverFill = !!o.strokeOver; } catch (e4) {} }
     else td.applyStroke = false;
     td.tracking = Math.round(jzClamp(o.track || 0, -1, 1) * 1000);   // After Effects takes -1000..1000 only
     td.justification = o.align === 'left' ? ParagraphJustification.LEFT_JUSTIFY : (o.align === 'right' ? ParagraphJustification.RIGHT_JUSTIFY : ParagraphJustification.CENTER_JUSTIFY);
-    if (o.leading) { try { td.autoLeading = false; td.leading = o.leading; } catch (e5) {} }
+    if (o.leading) { try { td.autoLeading = false; td.leading = o.leading / ov0; } catch (e5) {} }
+    jzClampTD(td);
     src.setValue(td);
+    var tr = L.property('ADBE Transform Group');
+    if (ov0 > 1) tr.property('ADBE Scale').setValue([ov0 * 100, ov0 * 100]);
     if (o.maxW || o.maxH) jzFit(L, o.maxW || 1e6, o.maxH || 1e6, o.maxSize);
     jzAnchor(L, o.align);
-    var tr = L.property('ADBE Transform Group');
     tr.property('ADBE Position').setValue([o.x, o.y]);
-    if (o.sx || o.sy) tr.property('ADBE Scale').setValue([(o.sx || 1) * 100, (o.sy || 1) * 100]);
+    if (o.sx || o.sy) {
+        var curSc = tr.property('ADBE Scale').value;
+        tr.property('ADBE Scale').setValue([curSc[0] * (o.sx || 1), curSc[1] * (o.sy || 1)]);
+    }
     if (o.rot) tr.property('ADBE Rotate Z').setValue(o.rot);
     if (o.opacity != null) tr.property('ADBE Opacity').setValue(o.opacity * 100);
     try { // per-character anchor for rotation / scale animators
@@ -466,10 +484,24 @@ function jzAnchor(L, align) {
 }
 function jzFit(L, maxW, maxH, maxSize) {
     var r = jzRect(L), src = L.property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-    var k = Math.min(maxW / Math.max(1, r.width), maxH / Math.max(1, r.height));
-    var s = td.fontSize * k;
-    if (maxSize) s = Math.min(s, maxSize);
-    td.fontSize = Math.max(1, s); src.setValue(td);
+    var scProp = L.property('ADBE Transform Group').property('ADBE Scale'), sc0 = scProp.value;
+    var sx0 = Math.abs(sc0[0]) / 100 || 1, sy0 = Math.abs(sc0[1]) / 100 || 1;
+    var rw = Math.max(1, r.width * sx0), rh = Math.max(1, r.height * sy0);
+    var ar = sc0[1] ? sc0[0] / sc0[1] : 1;
+    var eff = td.fontSize * sy0 * Math.min(maxW / rw, maxH / rh);
+    if (maxSize) eff = Math.min(eff, maxSize);
+    if (!isFinite(eff) || eff < 0.1) eff = 0.1;
+    var ov2 = eff > 1296 ? eff / 1296 : 1;
+    var fs2 = jzClamp(eff / ov2, 0.1, 1296);
+    if (td.fontSize > 0) {
+        var ratio = fs2 / td.fontSize;
+        if (td.applyStroke && td.strokeWidth > 0) td.strokeWidth = td.strokeWidth * ratio;
+        if (td.autoLeading === false && td.leading > 0) { try { td.leading = td.leading * ratio; } catch (e0) {} }
+    }
+    td.fontSize = fs2;
+    jzClampTD(td);
+    src.setValue(td);
+    if (ov2 > 1 || Math.abs(Math.abs(sc0[1]) - 100) > 0.001) scProp.setValue([ov2 * 100 * ar, ov2 * 100]);
 }
 function jzSize(L) { var r = jzRect(L); var sc = L.property('ADBE Transform Group').property('ADBE Scale').value; return [r.width * sc[0] / 100, r.height * sc[1] / 100]; }
 function jzFontSize(L) { return L.property('ADBE Text Properties').property('ADBE Text Document').value.fontSize; }
@@ -657,7 +689,24 @@ function jzOnCol(sc, plate) { var c = [sc.fg, sc.bg, sc.ink, '#FFFFFF', '#111111
 // change a text layer's TextDocument in place: jzTextDoc(L, function (td) { td.applyStroke = true; ... })
 function jzTextDoc(L, fn) {
     var src = L.property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-    fn(td); src.setValue(td); return L;
+    fn(td);
+    var fs = td.fontSize;
+    if (!isFinite(fs) || fs < 0.1) fs = 0.1;
+    if (fs > 1296) {
+        var ov = fs / 1296;
+        if (td.autoLeading === false && td.leading > 0) { try { td.leading = td.leading / ov; } catch (e0) {} }
+        if (td.applyStroke && td.strokeWidth > 0) td.strokeWidth = td.strokeWidth / ov;
+        td.fontSize = 1296;
+        try {
+            var scProp = L.property('ADBE Transform Group').property('ADBE Scale'), sc = scProp.value;
+            scProp.setValue([sc[0] * ov, sc[1] * ov]);
+        } catch (e1) {}
+    } else {
+        td.fontSize = fs;
+    }
+    jzClampTD(td);
+    src.setValue(td);
+    return L;
 }
 function jzTextColor(L) { try { var c = L.property('ADBE Text Properties').property('ADBE Text Document').value.fillColor; return jzToHex(c[0] * 255, c[1] * 255, c[2] * 255); } catch (e) { return '#FFFFFF'; } }
 // rectangular layer mask in layer coordinates (for text layers use the source rect: jzRect(L))
@@ -1582,9 +1631,12 @@ JZ_LAYOUTS.mixed = function (ctx) {
         var x = W / 2 - sum * s / 2, base = 100 * s, baseline = H / 2 + base * 0.38 + (r - (rows - 1) / 2) * base * 1.05;
         for (i = 0; i < Ls.length; i++) {
             if (!Ls[i]) { x += widths[i] * s; continue; }
-            var gi2 = off + i, src = Ls[i].property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-            td.fontSize = 100 * ks[i] * s; if (gi2 === (jzP(ctx, 'accentIdx', 99) % n) && !jzIsKanji(row[i])) td.fillColor = jzHex(sc.accent);
-            src.setValue(td); jzAnchor(Ls[i]);
+            var gi2 = off + i;
+            jzTextDoc(Ls[i], function (td) {
+                td.fontSize = 100 * ks[i] * s;
+                if (gi2 === (jzP(ctx, 'accentIdx', 99) % n) && !jzIsKanji(row[i])) td.fillColor = jzHex(sc.accent);
+            });
+            jzAnchor(Ls[i]);
             var size = 100 * ks[i] * s, y = baseline - size / 2 + (jzR(seed, gi2, 5) * 2 - 1) * base * 0.06;
             if (mode === 'stair') y += (i - (Ls.length - 1) / 2) * base * 0.12;
             if (mode === 'wave') y += Math.sin(i * 1.1) * base * 0.1;
@@ -6517,7 +6569,7 @@ jzReg('decor', 'romajiLine', {
         var fs = jzClamp(jzU(ctx) * 0.018, 12 * u, 20 * u), maxW = Math.min(W - m * 2.4, Math.max(bb.w * 1.15, W * 0.4));
         var L = jzText(ctx, str, { font: font, size: fs, color: sc.sub || sc.fg, x: 0, y: 0, align: 'left', track: track });
         var src = L.property('ADBE Text Properties').property('ADBE Text Document');
-        function setT(t2, f2) { var td = src.value; td.text = t2; if (f2) td.fontSize = f2; src.setValue(td); return jzSize(L)[0]; }
+        function setT(t2, f2) { var td = src.value; td.text = t2; if (f2) td.fontSize = jzClamp(f2, 0.1, 1296); src.setValue(td); return jzSize(L)[0]; }
         var tw = jzSize(L)[0];
         if (tw > maxW) { fs = Math.max(10 * u, fs * maxW / tw); tw = setT(str, fs); }
         var guard = 0;
@@ -9505,7 +9557,7 @@ function en1_twin(m, S, tag) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), H + 'time>=DL&&time<DL+IN?value:0');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {}
+    jzLinkTextStyle(D, false);
     try { D.outPoint = Math.max(D.inPoint + 0.05, Math.min(D.outPoint, t.DL + t.IN + 0.1)); } catch (e3) {}
     if (!S) return D;            // both layers show every glyph (they get different masks)
     var arr = en1_arr(S);
@@ -10394,7 +10446,7 @@ function eb1_twin(m, tag) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), eb1_head(m) + 'time>=DL&&time<DL+IN?value:0');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {}
+    jzLinkTextStyle(D, false);
     try { D.outPoint = Math.max(D.inPoint + 0.05, Math.min(D.outPoint, t.DL + t.IN + 0.1)); } catch (e3) {}
     return D;
 }
@@ -12038,7 +12090,7 @@ function ex1_twin(m, tag, style) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), ex1_H(m) + 'time<OS?0:value');
-    if (style) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (style) jzLinkTextStyle(D, false);
     return D;
 }
 // helper shape layer in the text layer's own space (parented to it), placed above it (and above its track matte)
@@ -12306,7 +12358,7 @@ function ex1_echo(m, n, k, opEx, outline, dyEx) {
             jzTextDoc(D, function (d) {
                 d.applyFill = false; d.applyStroke = true; d.strokeColor = jzHex(col); d.strokeWidth = Math.max(1, m.size * 0.012);
             });
-        } else { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+        } else jzLinkTextStyle(D, false);
         try { D.moveAfter(prev); } catch (e3) {}
         prev = D;
     }
@@ -12716,7 +12768,7 @@ function ex2_copy(m, tag, link, exitOnly) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), 'parent.transform.opacity');
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     if (exitOnly) ex2_life(D, ex2_T(m).OS);
     return D;
 }
@@ -13572,7 +13624,7 @@ function xb1_twin(m, tag, pre, fac, above, hold) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), xb1_hd(m) + (hold ? XB1_MK : '') + (pre || '') + 'value*(' + fac + ')');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e3) {}
+    jzLinkTextStyle(D, false);
     xb1_live(m, D, hold);
     try { D.moveBefore(top); } catch (e4) {}
     return D;
@@ -14633,7 +14685,7 @@ function xb2_twin(m, tag, pre, opEx, posEx, below) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), posEx ? xb2_hd(m) + (pre || '') + posEx : 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), xb2_hd(m) + (pre || '') + 'PO>0&&PO<0.998?value*(' + (opEx || '1') + '):0');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e4) {}
+    jzLinkTextStyle(D, false);
     xb2_live(m, D);
     return D;
 }
@@ -16146,7 +16198,8 @@ function fx2_copies(f, ev, tag, fn) {
     } else for (i = C.numLayers; i >= 1; i--) { L = C.layer(i); if (fx2_isWrap(L) && L.inPoint < t1 - 0.0001 && L.outPoint > t0 + 0.0001) src.push(L); }
     for (i = 0; i < src.length; i++) {
         L = src[i]; M0 = null;
-        try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {}
+        try { if (L.trackMatteLayer) M0 = L.trackMatteLayer; } catch (em) {}
+        if (!M0) { try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {} }
         D = L.duplicate(); D.moveToBeginning(); D.name = 'JZ FX ' + tag + ' copy';
         fx2_span(D, Math.max(D.inPoint, t0), Math.min(D.outPoint, t1));
         M = null;
@@ -21280,11 +21333,19 @@ function la2_ng(list) { for (var i = 0; i < list.length; i++) if (list[i]) jzNoG
 // ---- text with a leading multiple (o.lead, in em) that survives fitting: jzText + refit keeping leading = size * lead
 function la2_refit(L, maxW, maxH, maxSize, lead) {
     var r = jzRect(L), src = L.property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-    var s = td.fontSize * Math.min(maxW / Math.max(1, r.width), maxH / Math.max(1, r.height));
+    var scProp = L.property('ADBE Transform Group').property('ADBE Scale'), sc0 = scProp.value;
+    var sx0 = Math.abs(sc0[0]) / 100 || 1, sy0 = Math.abs(sc0[1]) / 100 || 1;
+    var s = td.fontSize * sy0 * Math.min(maxW / Math.max(1, r.width * sx0), maxH / Math.max(1, r.height * sy0));
     if (maxSize) s = Math.min(s, maxSize);
-    td.fontSize = Math.max(1, s);
-    if (lead) { try { td.autoLeading = false; td.leading = td.fontSize * lead; } catch (e) {} }
-    src.setValue(td);
+    if (!isFinite(s) || s < 0.1) s = 0.1;
+    if (Math.abs(sy0 - 1) > 0.0001) {
+        var ar = sc0[1] ? sc0[0] / sc0[1] : 1;
+        scProp.setValue([ar * 100, 100]);
+    }
+    jzTextDoc(L, function (d) {
+        d.fontSize = s;
+        if (lead) { try { d.autoLeading = false; d.leading = d.fontSize * lead; } catch (e) {} }
+    });
 }
 function la2_txt(ctx, str, o) {
     var q = jzCopy(o);
@@ -23911,7 +23972,7 @@ jzReg('layout', 'circleWords', {
             str = chs.join('');
             var T = lb2_ng(jzText(ctx, str, { font: rf, size: f, color: k === 0 ? sc.fg : sc.sub, x: 0, y: 0, align: 'left' }));
             var w0 = jzRect(T).width, extra = (Math.PI * 2 * (R - f * 0.36) - w0) / chs.length;
-            jzTextDoc(T, function (td) { td.tracking = Math.round(extra / f * 1000); });
+            jzTextDoc(T, function (td) { td.tracking = Math.round(jzClamp(extra / f * 1000, -1000, 1000)); });
             jzTextOnPath(T, jzCircleShape(cx, cy, R - f * 0.36), null, ctx);
             var fl = [], anyStar = false; for (i = 0; i < chs.length; i++) { fl.push(chs[i] === '\u2726'); if (chs[i] === '\u2726') anyStar = true; }
             if (anyStar) jzCharColors(T, sc.accent, fl, 'JZ Star');
@@ -32920,7 +32981,7 @@ function tr2_pattern(ctx, S, kind, hex, s, bx, kk) {
 // tracking (em) for horizontal text / extra leading for vertical text (one glyph per row)
 function tr2_addTrack(td, em, vert) {
     if (vert) { var ld = (td.autoLeading === false && td.leading > 0) ? td.leading : td.fontSize * 1.2; td.autoLeading = false; td.leading = ld + em * td.fontSize; }
-    else td.tracking = Math.round((td.tracking || 0) + em * 1000);
+    else td.tracking = Math.round(jzClamp((td.tracking || 0) + em * 1000, -1000, 1000));
 }
 
 // ================================================================ glow / metal / colour
@@ -34229,6 +34290,7 @@ jzReg('layout', 'tyScaleSteps', {
         var k = units.length, f = [], fmax = 0;
         for (i = 0; i < k; i++) { var t = k > 1 ? i / (k - 1) : 1; f.push(Math.pow(ratio, up ? t : 1 - t)); fmax = Math.max(fmax, f[i]); }
         var tr = 0.02, lw = aty_hair(ctx), ls = aty_ls(ctx), items = [], bb = null;
+        if (!k) return bb;
         function wOf(u, s) { return aty_meas(u, s, { font: font, track: tr }).w; }
         if (!port) {
             var gapK = 0.16, latin = aty_isLatinT(txt) && units.length > 1 && units.length < chars.length, tot = 0;
@@ -34240,7 +34302,7 @@ jzReg('layout', 'tyScaleSteps', {
                 items.push({ text: units[i], font: font, size: s, align: 'left', x: x, y: yb - s * 0.46, track: tr, color: sc.fg, mi: i * 2, _w: wOf(units[i], s), _yb: yb });
                 x += wOf(units[i], s);
             }
-            aty_lines(ctx, 'scale rule', [[[items[0].x, yb + base * 0.08], [x, yb + base * 0.08]]], sc.sub, { width: lw, alpha: 0.6, trim: aty_hd(ctx) + '100*oe((time-0.05)/0.7)*K' });
+            if (items.length) aty_lines(ctx, 'scale rule', [[[items[0].x, yb + base * 0.08], [x, yb + base * 0.08]]], sc.sub, { width: lw, alpha: 0.6, trim: aty_hd(ctx) + '100*oe((time-0.05)/0.7)*K' });
         } else {
             var tot2 = 0; for (i = 0; i < k; i++) tot2 += 100 * f[i] * 1.12;
             var base2 = H * 0.78 / tot2 * 100;
@@ -34651,15 +34713,18 @@ jzReg('layout', 'tyLineFocus', {
         var at = line.indexOf(cutT);
         if (at < 0 || line === cutT) {
             line = cutT; same = true;
-            var arr = jzChars(line), ki = aty_keyIndex(arr, 'kanji'), ke = ki;
-            if (jzIsKanji(arr[ki])) { while (ke + 1 < arr.length && jzIsKanji(arr[ke + 1])) ke++; }
-            else { while (ke + 1 < arr.length && ke - ki < 2 && !aty_isSp(arr[ke + 1]) && !jzIsPunct(arr[ke + 1])) ke++; }
-            if (aty_isLatinT(line)) {
-                var re = /\S+/g, mm, bst = null;
-                while ((mm = re.exec(line))) if (!bst || mm[0].length > bst[0].length) bst = mm;
-                if (bst) { ki = jzChars(line.substr(0, bst.index)).length; ke = ki + jzChars(bst[0]).length - 1; }
-            }
-            s0 = nsI(line, ki); s1 = nsI(line, ke + 1);
+            var arr = jzChars(line);
+            if (arr.length) {
+                var ki = aty_keyIndex(arr, 'kanji'), ke = ki;
+                if (jzIsKanji(arr[ki])) { while (ke + 1 < arr.length && jzIsKanji(arr[ke + 1])) ke++; }
+                else { while (ke + 1 < arr.length && ke - ki < 2 && !aty_isSp(arr[ke + 1]) && !jzIsPunct(arr[ke + 1])) ke++; }
+                if (aty_isLatinT(line)) {
+                    var re = /\S+/g, mm, bst = null;
+                    while ((mm = re.exec(line))) if (!bst || mm[0].length > bst[0].length) bst = mm;
+                    if (bst) { ki = jzChars(line.substr(0, bst.index)).length; ke = ki + jzChars(bst[0]).length - 1; }
+                }
+                s0 = nsI(line, ki); s1 = nsI(line, ke + 1);
+            } else { s0 = 0; s1 = 0; }
         } else { s0 = nsI(line, jzChars(line.substr(0, at)).length); s1 = s0 + jzCount(cutT); }
         var nAll = jzCount(line);
         var mt = nAll > (port ? 7 : 12) ? aty_splitL(line, Math.ceil(nAll / Math.ceil(nAll / (port ? 6 : 11)))) : line;
@@ -36443,7 +36508,11 @@ function axq_px(cam) {
     var W = cam.W || 1920, H = cam.H || 1080, r = W / H;
     return Math.min(W, H) / ((Math.abs(r - 1) < 0.02 || Math.abs(r - 0.8) < 0.02) ? 1440 : 1080);
 }
-function axq_p(P, k, d) { return (P && P[k]) ? P[k] : d; }      // the browser's `Q.k || d`
+function axq_p(P, k, d) {
+    if (!P || P[k] == null || P[k] === '') return d;
+    if (typeof d === 'number') return (typeof P[k] === 'number' && isFinite(P[k])) ? P[k] : d;
+    return P[k] ? P[k] : d;
+}
 function axq_n(v) { return '(' + jzN(v) + ')'; }
 function axq_dur(cam) { return Math.max(0.01, (cam.cut && cam.cut.dur) || 3); }
 function axq_seed(cam) { return ((cam.cut && cam.cut.seed) || 0) | 0; }
@@ -40214,7 +40283,7 @@ function axe_twin(m, tag, text) {
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), axe_head(m) + 'time>=DL&&time<DL+IN?value:0');
     if (text != null) jzTextDoc(D, function (d) { d.text = text; });
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style.setText(value.text)'; } catch (e2) {}
+    jzLinkTextStyle(D, true);
     try { D.outPoint = Math.max(D.inPoint + 0.05, Math.min(D.outPoint, t.DL + t.IN + 0.1)); } catch (e3) {}
     return D;
 }
@@ -41660,7 +41729,7 @@ function axg_twin(m, B, tag, below, link) {
     D.parent = L;
     tr.property('ADBE Anchor Point').setValue([B.lcx, B.lcy]); tr.property('ADBE Position').setValue([B.lcx, B.lcy]);
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     axg_live(m, D);
     try { if (below) D.moveAfter(L); else D.moveBefore(axg_top(m)); } catch (e3) {}
     return D;
@@ -42270,7 +42339,7 @@ function axh_twin(m, tag, pre, fac, text) {
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), axh_hd(m) + (pre || '') + 'PO>0&&PO<0.998?value*(' + (fac || '1') + '):0');
     if (text != null) jzTextDoc(D, function (d) { d.text = text; });
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = text != null ? 'parent.text.sourceText.style.setText(value.text)' : 'parent.text.sourceText.style'; } catch (e2) {}
+    jzLinkTextStyle(D, text != null);
     axh_live(m, D);
     try { D.moveBefore(top); } catch (e3) {}
     return D;
@@ -42905,7 +42974,7 @@ function axi_twin(K, tag, pre, fac, off, above) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), off ? K.HD + (pre || '') + 'var tw_o=' + off + ',tw_q=parent.transform.anchorPoint;[tw_q[0]+tw_o[0],tw_q[1]+tw_o[1]]' : 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), K.HD + (pre || '') + 'value*(' + fac + ')');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e3) {}
+    jzLinkTextStyle(D, false);
     axi_live(m, D);
     try { D.moveBefore(top); } catch (e4) {}
     return D;
@@ -43771,7 +43840,7 @@ function axj_twin(m, tag, link, after) {
     D.parent = L;
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     axj_live(m, D);
     try { if (after) D.moveAfter(after); else D.moveBefore(axj_top(m)); } catch (e3) {}
     return D;
@@ -44300,7 +44369,8 @@ function axr_copies(f, ev, tag, fn) {
     } else for (i = C.numLayers; i >= 1; i--) { L = C.layer(i); if (axr_isWrap(L) && L.inPoint < t1 - 0.0001 && L.outPoint > t0 + 0.0001) src.push(L); }
     for (i = 0; i < src.length; i++) {
         L = src[i]; M0 = null;
-        try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {}
+        try { if (L.trackMatteLayer) M0 = L.trackMatteLayer; } catch (em) {}
+        if (!M0) { try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {} }
         D = L.duplicate(); D.moveToBeginning(); D.name = 'JZ FX ' + tag + ' copy';
         axr_span(D, Math.max(D.inPoint, t0), Math.min(D.outPoint, t1));
         M = null;
@@ -45441,7 +45511,7 @@ function axk_twin(m, tag, fac, below, link) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), axk_hd(m) + 'value*(' + fac + ')');
-    if (link) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (link) jzLinkTextStyle(D, false);
     try { if (below) D.moveAfter(L); else D.moveBefore(L); } catch (e3) {}
     return D;
 }
@@ -48130,6 +48200,7 @@ function akza_flow(ctx, units, font, maxW, maxH, o) {
     var lat = false, i, L, q, li;
     for (i = 0; i < units.length; i++) if (jzHasLatin(units[i])) lat = true;
     var sp = o.sp != null ? o.sp : (lat ? 0.32 : 0.08), lead = o.lead || 1.22, track = o.track || 0, ws = [], n = units.length, best = null;
+    if (!n) return { size: Math.min(maxW, maxH, o.maxSize || 100), pos: [], L: 0, w: 0, h: 0, ws: [], sp: sp, lw: [], pt: [] };
     for (i = 0; i < n; i++) ws.push(akza_em(ctx, units[i], font, track));
     for (L = 1; L <= Math.min(n, o.maxLines || 4); L++) {
         var pts = akza_parts(n, L), bp = null, bw = 1e9;
@@ -48142,6 +48213,7 @@ function akza_flow(ctx, units, font, maxW, maxH, o) {
         var size = Math.min(maxW / bw, maxH / (L * lead - (lead - 1)), o.maxSize || 1e9);
         if (!best || size > best.size * (o.lineBonus || 1.1)) best = { size: size, L: L, pt: bp.pt, lw: bp.lw };
     }
+    if (!best) return { size: Math.min(maxW, maxH, o.maxSize || 100), pos: [], L: 0, w: 0, h: 0, ws: [], sp: sp, lw: [], pt: [] };
     var S = best.size, pos = [], mx = 0, lwp = [];
     for (li = 0; li < best.pt.length; li++) {
         var y = (li - (best.L - 1) / 2) * lead * S, x = -best.lw[li] * S / 2;
@@ -49936,7 +50008,8 @@ function akzb_copies(f, ev, tag, fn) {
     } else for (i = C.numLayers; i >= 1; i--) { L = C.layer(i); if (akzb_isWrap(L) && L.inPoint < t1 - 0.0001 && L.outPoint > t0 + 0.0001) src.push(L); }
     for (i = 0; i < src.length; i++) {
         L = src[i]; M0 = null;
-        try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {}
+        try { if (L.trackMatteLayer) M0 = L.trackMatteLayer; } catch (em) {}
+        if (!M0) { try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {} }
         D = L.duplicate(); D.moveToBeginning(); D.name = 'JZ FX ' + tag + ' copy';
         akzb_span(D, Math.max(D.inPoint, t0), Math.min(D.outPoint, t1));
         M = null;
@@ -61330,7 +61403,7 @@ function awzb_twin(K, tag) {
     D.parent = L;
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {}
+    jzLinkTextStyle(D, false);
     try { if (K.t.OS - 0.05 > D.inPoint) D.inPoint = K.t.OS - 0.05; } catch (e3) {}
     try { D.moveBefore(awzb_top(K)); } catch (e4) {}
     jzNoGhost(D);
@@ -62531,7 +62604,9 @@ function jzBuildCutWrapper(plan, ci, folder, opt, W, H, fps) {
         jzXf(nul, 'ADBE Anchor Point').setValue([CW / 2, CH / 2]); jzXf(nul, 'ADBE Position').setValue([CW / 2, CH / 2]);
         for (var q = 0; q < content.length; q++) content[q].parent = nul;
         var ck = jzFallback('cam', c.cam || 'push', 'push');
-        try { JZ_REG.cam[ck].apply({ ctx: ctx, comp: T, nul: nul, content: content, P: c.camP || {}, W: CW, H: CH, u: cu, cut: c, fx: FXV, sc: sc }, c.camP || {}); }
+        var camP = c.camP || {};
+        if (ck !== (c.cam || 'push')) camP = JZ_REG.cam[ck].plan ? JZ_REG.cam[ck].plan(new JzRng(jzHash(c.seed, 37)), st) : {};
+        try { JZ_REG.cam[ck].apply({ ctx: ctx, comp: T, nul: nul, content: content, P: camP, W: CW, H: CH, u: cu, cut: c, fx: FXV, sc: sc }, camP); }
         catch (e4) { jzWarn('cam ' + ck + ': ' + e4.toString() + (e4.line ? ' (line ' + e4.line + ')' : '')); }
         return CL;
     }
@@ -62588,12 +62663,15 @@ function jzCollectSubComps(rootComp) {
 // Replace only cut ci's wrapper precomp inside an existing JIZURA main comp (fast live iteration from the CEP panel).
 function jzPatchCut(comp, folder, plan, ci, opt) {
     opt = opt || {};
+    try { if (app.project && app.project.expressionEngine === 'extendscript') app.project.expressionEngine = 'javascript-1.0'; } catch (ee) {}
     JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
     var cuts = (plan && plan.cuts) || [];
     if (!comp || !(ci >= 0 && ci < cuts.length)) return { ok: false, reason: 'range' };
     var cut = cuts[ci];
     if (!(cut.end > cut.start)) return { ok: false, reason: 'empty' };
     jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));
+    var validCuts = 0;
+    for (var vi = 0; vi < cuts.length; vi++) if (cuts[vi] && cuts[vi].end > cuts[vi].start) validCuts++;
     var tag = 'JZ_CUT_' + ci + ';', pref = jzPad(ci + 1, 3) + ' ';
     var WL = null, taggedTotal = 0, prefixTotal = 0, i, L, cm, nm;
     for (i = 1; i <= comp.numLayers; i++) {
@@ -62614,16 +62692,8 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
         }
     }
     var knownCount = taggedTotal > 0 ? taggedTotal : prefixTotal;
-    if (knownCount > 0 && knownCount !== cuts.length) return { ok: false, reason: 'count', compCuts: knownCount, planCuts: cuts.length };
+    if (knownCount > 0 && knownCount !== validCuts) return { ok: false, reason: 'count', compCuts: knownCount, planCuts: validCuts };
     if (!WL) return { ok: false, reason: 'missing' };
-    var oldWc = WL.source;
-    if (!folder) { try { folder = oldWc.parentFolder || null; } catch (ef) { folder = null; } }
-    var oldTree = jzCollectSubComps(oldWc);
-    var built = jzBuildCutWrapper(plan, ci, folder, opt, comp.width, comp.height, comp.frameRate);
-    if (!built) return { ok: false, reason: 'build' };
-    var newWc = built.comp;
-    try { jzTidyTree(newWc); } catch (et) { jzWarn('tidy: ' + et.toString()); }
-
     var ext = 0;
     if (ci + 1 < cuts.length) {
         var nxt = cuts[ci + 1], tk = nxt.trans ? jzFallback('trans', nxt.trans, null) : null;
@@ -62632,11 +62702,21 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
             ext = jzClamp(nxt.transDur || jzMeta('trans', tk).dur || 0.35, 0.08, nxtDur);
         }
     }
+    var oldWc = WL.source;
+    if (Math.abs(WL.startTime - cut.start) > 0.02 || Math.abs(WL.outPoint - Math.min(WL.startTime + oldWc.duration, cut.end + ext)) > 0.04) {
+        return { ok: false, reason: 'timing' };
+    }
+    if (!folder) { try { folder = oldWc.parentFolder || null; } catch (ef) { folder = null; } }
+    var oldTree = jzCollectSubComps(oldWc);
+    var built = jzBuildCutWrapper(plan, ci, folder, opt, comp.width, comp.height, comp.frameRate);
+    if (!built) return { ok: false, reason: 'build' };
+    var newWc = built.comp;
+
     var newName = (jzPad(ci + 1, 3) + ' ' + (cut.text || '')).substr(0, 24);
     for (i = 1; i <= comp.numLayers; i++) {
         L = comp.layer(i);
         var same = false;
-        try { same = (L.source === oldWc); } catch (es) { same = false; }
+        try { same = !!(L.source && (L.source === oldWc || L.source.id === oldWc.id)); } catch (es) { same = false; }
         if (!same) continue;
         var st0 = L.startTime, ip0 = L.inPoint, op0 = L.outPoint;
         L.replaceSource(newWc, false);
@@ -62652,6 +62732,20 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
             L.outPoint = Math.min(st0 + newWc.duration, op0);
         }
     }
+    if (!opt.light && plan.events && plan.events.length) {
+        var fx0 = plan.fx || {}, FXV0 = { motion: fx0.motion == null ? 0.7 : fx0.motion, glitch: fx0.glitch == null ? 0.5 : fx0.glitch, decor: fx0.decor == null ? 0.5 : fx0.decor, texture: fx0.texture == null ? 0.6 : fx0.texture, chroma: fx0.chroma == null ? 0.7 : fx0.chroma };
+        var wEntry = { cut: built.cut, layer: WL, comp: newWc, sc: built.sc, stage: built.stage, content: built.content };
+        var fctx0 = { comp: comp, W: comp.width, H: comp.height, u: comp.height / 1080, st: plan.style, fx: FXV0, plan: plan, fps: comp.frameRate, wraps: [wEntry] };
+        var IN_WRAP_FX = { rgbSplit: 1, xrLongShadow: 1, xrCrossFringe: 1 };
+        for (var ei = 0; ei < plan.events.length; ei++) {
+            var ev0 = plan.events[ei], fk0 = jzFallback('fx', ev0.type, null);
+            if (!fk0 || !IN_WRAP_FX[fk0] || !JZ_REG.fx[fk0]) continue;
+            if (ev0.t + Math.max(ev0.dur || 0, 1 / 24) < cut.start - 0.05 || ev0.t > cut.end + 0.05) continue;
+            var eObj = { t: ev0.t, type: fk0, amp: ev0.amp || 1, dur: Math.max(ev0.dur || 0, 1 / 24), seed: jzHash(ev0.t, ev0.type) % 100000, sc: built.sc };
+            try { JZ_REG.fx[fk0].build(fctx0, eObj); } catch (efx) { jzWarn('fx ' + fk0 + ': ' + efx.toString()); }
+        }
+    }
+    try { jzTidyTree(newWc); } catch (et) { jzWarn('tidy: ' + et.toString()); }
     for (i = 0; i < oldTree.length; i++) {
         if (oldTree[i] !== newWc) { try { oldTree[i].remove(); } catch (er) {} }
     }
@@ -62662,6 +62756,7 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
 function jzBuild(plan, opt) { var job = jzBuildStart(plan, opt); while (!job.finished) job.step(null); return job.comp; }
 function jzBuildStart(plan, opt) {
     opt = opt || {};
+    try { if (app.project && app.project.expressionEngine === 'extendscript') app.project.expressionEngine = 'javascript-1.0'; } catch (ee) {}
     JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
     jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));   // \u6B4C\u8A5E\u306E\u8A00\u8A9E \u2192 faces
     var W = opt.width || plan.width || 1920, H = opt.height || plan.height || 1080, fps = plan.fps || 24, D = Math.max(1, plan.duration || 10);
@@ -62737,6 +62832,7 @@ function jzBuildStart(plan, opt) {
     }
     var evs = plan.events || [], fctx = { comp: comp, W: W, H: H, u: u, st: st, fx: FXV, plan: plan, fps: fps, wraps: wraps };
     var HEAVY_FX = { strobe: 1, rgbSplit: 1, radialChroma: 1, echoFrames: 1, kaleido: 1, perspectiveTilt: 1,
+        kzKnockSmear: 1, kzBulldoze: 1,
         // \u8FFD\u52A0\u52062: effects that duplicate the picture or the lyric
         xrQuadCycle: 1, xrAccordion: 1, xrLongShadow: 1, xrWaterMirror: 1, xrSwingEcho: 1, xrBandRepeat: 1, xrNested: 1, xrThumbRow: 1, xrLoupe: 1, xrCrossFringe: 1, xrTapeCrease: 1 };
     function buildEvent(ei) {
@@ -62765,9 +62861,8 @@ function jzBuildStart(plan, opt) {
         var fv = plan.fadeOut && plan.fadeOut.video > 0 ? Math.min(D, plan.fadeOut.video) : 0;
         if (fv > 0.01) {
             var fo = comp.layers.addSolid(KEY === 'green' ? [0, 1, 0] : [0, 0, 0], 'JZ Fade Out', W, H, 1, D);
-            fo.inPoint = Math.max(0, D - fv); fo.outPoint = D;
-            var fop = jzXf(fo, 'ADBE Opacity');
-            fop.setValueAtTime(Math.max(0, D - fv), 0); fop.setValueAtTime(D, 100);
+            var fv0 = Math.max(0, D - fv); fo.inPoint = fv0; fo.outPoint = D;
+            jzSetExpr(jzXf(fo, 'ADBE Opacity'), 'var u=Math.max(0,Math.min(1,(time-' + jzN(fv0) + ')/' + jzN(fv) + '));u*u*(3-2*u)*100');
         }
 
         // no hidden leftovers anywhere in what was built (track mattes stay: After Effects keeps a matte's own video off)
@@ -62780,7 +62875,7 @@ function jzBuildStart(plan, opt) {
                 var fa = plan.fadeOut && plan.fadeOut.audio > 0 ? Math.min(D, plan.fadeOut.audio) : 0;
                 if (fa > 0.01) {
                     var alv = au.property('ADBE Audio Group') && au.property('ADBE Audio Group').property('ADBE Audio Levels');
-                    if (alv) { alv.setValueAtTime(Math.max(0, D - fa), [0, 0]); alv.setValueAtTime(D, [-48, -48]); }
+                    if (alv) jzSetExpr(alv, 'var u=Math.max(0,Math.min(1,(' + jzN(D) + '-time)/' + jzN(fa) + ')),db=u<=0.0001?-192:20*Math.log(u)/Math.LN10;[value[0]+db,value[1]+db]');
                 }
             } catch (e8) { jzWarn('audio: ' + e8.toString()); }
         }
@@ -63276,7 +63371,7 @@ function jzUI(thisObj) {
             if (JZ_FALLBACKS > 0) {
                 note = (note ? note + ' / ' : '') + '\u3053\u306E\u30D1\u30CD\u30EB\u306B\u7121\u3044\u8868\u73FE ' + JZ_FALLBACKS + ' \u7B87\u6240\u3092\u3001\u8FD1\u3044\u8868\u73FE\u3067\u4F5C\u308A\u307E\u3057\u305F';
                 alert('JIZURA\uFF1A\u3053\u306E JSON \u306B\u306F\u3001\u3053\u306E\u30D1\u30CD\u30EB\u304C\u4F5C\u308C\u306A\u3044\u8868\u73FE\u304C ' + JZ_FALLBACKS + ' \u7B87\u6240\u3042\u308A\u3001\u8FD1\u3044\u8868\u73FE\u306B\u7F6E\u304D\u63DB\u3048\u307E\u3057\u305F\u3002\n\n' + JZ_FALLBACK_KEYS.slice(0, 12).join(', ') +
-                    '\n\n\u30D6\u30E9\u30A6\u30B6\u7248\u3088\u308A\u53E4\u3044\u30D1\u30CD\u30EB\u3092\u4F7F\u3063\u3066\u3044\u308B\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\u3002\u6700\u65B0\u306E JIZURA_AE.jsx\uFF08v' + JZ_PANEL_VERSION + '\u30FB860 \u90E8\u54C1\uFF09\u306B\u5DEE\u3057\u66FF\u3048\u3066\u3001After Effects \u3092\u518D\u8D77\u52D5\u3057\u3066\u304F\u3060\u3055\u3044\u3002');
+                    '\n\n\u30D6\u30E9\u30A6\u30B6\u7248\u3088\u308A\u53E4\u3044\u30D1\u30CD\u30EB\u3092\u4F7F\u3063\u3066\u3044\u308B\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\u3002\u6700\u65B0\u306E JIZURA_AE.jsx\uFF08v' + JZ_PANEL_VERSION + '\u30FB' + jzPartsCount() + ' \u90E8\u54C1\uFF09\u306B\u5DEE\u3057\u66FF\u3048\u3066\u3001After Effects \u3092\u518D\u8D77\u52D5\u3057\u3066\u304F\u3060\u3055\u3044\u3002');
             }
             report(comp, t0, jobLabel(note ? '\u7F6E\u63DB\u3042\u308A' : '', job));
             if (note) status.helpTip = note;

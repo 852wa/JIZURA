@@ -140,7 +140,7 @@ function axe_twin(m, tag, text) {
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), axe_head(m) + 'time>=DL&&time<DL+IN?value:0');
     if (text != null) jzTextDoc(D, function (d) { d.text = text; });
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style.setText(value.text)'; } catch (e2) {}
+    jzLinkTextStyle(D, true);
     try { D.outPoint = Math.max(D.inPoint + 0.05, Math.min(D.outPoint, t.DL + t.IN + 0.1)); } catch (e3) {}
     return D;
 }

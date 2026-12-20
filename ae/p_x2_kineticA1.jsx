@@ -128,6 +128,7 @@ function akza_flow(ctx, units, font, maxW, maxH, o) {
     var lat = false, i, L, q, li;
     for (i = 0; i < units.length; i++) if (jzHasLatin(units[i])) lat = true;
     var sp = o.sp != null ? o.sp : (lat ? 0.32 : 0.08), lead = o.lead || 1.22, track = o.track || 0, ws = [], n = units.length, best = null;
+    if (!n) return { size: Math.min(maxW, maxH, o.maxSize || 100), pos: [], L: 0, w: 0, h: 0, ws: [], sp: sp, lw: [], pt: [] };
     for (i = 0; i < n; i++) ws.push(akza_em(ctx, units[i], font, track));
     for (L = 1; L <= Math.min(n, o.maxLines || 4); L++) {
         var pts = akza_parts(n, L), bp = null, bw = 1e9;
@@ -140,6 +141,7 @@ function akza_flow(ctx, units, font, maxW, maxH, o) {
         var size = Math.min(maxW / bw, maxH / (L * lead - (lead - 1)), o.maxSize || 1e9);
         if (!best || size > best.size * (o.lineBonus || 1.1)) best = { size: size, L: L, pt: bp.pt, lw: bp.lw };
     }
+    if (!best) return { size: Math.min(maxW, maxH, o.maxSize || 100), pos: [], L: 0, w: 0, h: 0, ws: [], sp: sp, lw: [], pt: [] };
     var S = best.size, pos = [], mx = 0, lwp = [];
     for (li = 0; li < best.pt.length; li++) {
         var y = (li - (best.L - 1) / 2) * lead * S, x = -best.lw[li] * S / 2;

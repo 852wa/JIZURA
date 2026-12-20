@@ -112,7 +112,8 @@ function fx2_copies(f, ev, tag, fn) {
     } else for (i = C.numLayers; i >= 1; i--) { L = C.layer(i); if (fx2_isWrap(L) && L.inPoint < t1 - 0.0001 && L.outPoint > t0 + 0.0001) src.push(L); }
     for (i = 0; i < src.length; i++) {
         L = src[i]; M0 = null;
-        try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {}
+        try { if (L.trackMatteLayer) M0 = L.trackMatteLayer; } catch (em) {}
+        if (!M0) { try { if (L.trackMatteType !== TrackMatteType.NO_TRACK_MATTE && L.index > 1) M0 = C.layer(L.index - 1); } catch (e0) {} }
         D = L.duplicate(); D.moveToBeginning(); D.name = 'JZ FX ' + tag + ' copy';
         fx2_span(D, Math.max(D.inPoint, t0), Math.min(D.outPoint, t1));
         M = null;

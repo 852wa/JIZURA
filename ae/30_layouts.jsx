@@ -129,9 +129,12 @@ JZ_LAYOUTS.mixed = function (ctx) {
         var x = W / 2 - sum * s / 2, base = 100 * s, baseline = H / 2 + base * 0.38 + (r - (rows - 1) / 2) * base * 1.05;
         for (i = 0; i < Ls.length; i++) {
             if (!Ls[i]) { x += widths[i] * s; continue; }
-            var gi2 = off + i, src = Ls[i].property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-            td.fontSize = 100 * ks[i] * s; if (gi2 === (jzP(ctx, 'accentIdx', 99) % n) && !jzIsKanji(row[i])) td.fillColor = jzHex(sc.accent);
-            src.setValue(td); jzAnchor(Ls[i]);
+            var gi2 = off + i;
+            jzTextDoc(Ls[i], function (td) {
+                td.fontSize = 100 * ks[i] * s;
+                if (gi2 === (jzP(ctx, 'accentIdx', 99) % n) && !jzIsKanji(row[i])) td.fillColor = jzHex(sc.accent);
+            });
+            jzAnchor(Ls[i]);
             var size = 100 * ks[i] * s, y = baseline - size / 2 + (jzR(seed, gi2, 5) * 2 - 1) * base * 0.06;
             if (mode === 'stair') y += (i - (Ls.length - 1) / 2) * base * 0.12;
             if (mode === 'wave') y += Math.sin(i * 1.1) * base * 0.1;

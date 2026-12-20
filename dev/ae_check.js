@@ -52,7 +52,7 @@ for (const id of ids) {
     const two = G === 'trans';
     const o = { lyrics: two ? '夜明けの色を覚えてる\n' + text : text, title: '', artist: '', style: D.styleOrder[(n++) % D.styleOrder.length], seed: 3 + n,
       fx: { motion: 0.8, glitch: 0.7, chroma: 0.7, decor: 0.6, density: 0.2, texture: 0.6, bgSwitch: 0.4, onTwos: true, flash: true, hud: false },
-      width: W, height: H, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true };
+      width: W, height: H, fps: 24, bpm: 0, starts: null, enabled: null, offset: 0.4, lineScale: 1, duration: null, extra: true, wa: true, extra2: true };
     let plan;
     try { plan = JZ.jzMakePlan(o); } catch (e) { issues.add('PLAN ' + e.message); continue; }
     const cuts = Array.from(plan.cuts).filter(c => c.layout !== 'title' && c.layout !== 'interlude');

@@ -529,6 +529,7 @@ jzReg('layout', 'tyScaleSteps', {
         var k = units.length, f = [], fmax = 0;
         for (i = 0; i < k; i++) { var t = k > 1 ? i / (k - 1) : 1; f.push(Math.pow(ratio, up ? t : 1 - t)); fmax = Math.max(fmax, f[i]); }
         var tr = 0.02, lw = aty_hair(ctx), ls = aty_ls(ctx), items = [], bb = null;
+        if (!k) return bb;
         function wOf(u, s) { return aty_meas(u, s, { font: font, track: tr }).w; }
         if (!port) {
             var gapK = 0.16, latin = aty_isLatinT(txt) && units.length > 1 && units.length < chars.length, tot = 0;
@@ -540,7 +541,7 @@ jzReg('layout', 'tyScaleSteps', {
                 items.push({ text: units[i], font: font, size: s, align: 'left', x: x, y: yb - s * 0.46, track: tr, color: sc.fg, mi: i * 2, _w: wOf(units[i], s), _yb: yb });
                 x += wOf(units[i], s);
             }
-            aty_lines(ctx, 'scale rule', [[[items[0].x, yb + base * 0.08], [x, yb + base * 0.08]]], sc.sub, { width: lw, alpha: 0.6, trim: aty_hd(ctx) + '100*oe((time-0.05)/0.7)*K' });
+            if (items.length) aty_lines(ctx, 'scale rule', [[[items[0].x, yb + base * 0.08], [x, yb + base * 0.08]]], sc.sub, { width: lw, alpha: 0.6, trim: aty_hd(ctx) + '100*oe((time-0.05)/0.7)*K' });
         } else {
             var tot2 = 0; for (i = 0; i < k; i++) tot2 += 100 * f[i] * 1.12;
             var base2 = H * 0.78 / tot2 * 100;

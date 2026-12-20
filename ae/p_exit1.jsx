@@ -174,7 +174,7 @@ function ex1_twin(m, tag, style) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), ex1_H(m) + 'time<OS?0:value');
-    if (style) { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+    if (style) jzLinkTextStyle(D, false);
     return D;
 }
 // helper shape layer in the text layer's own space (parented to it), placed above it (and above its track matte)
@@ -442,7 +442,7 @@ function ex1_echo(m, n, k, opEx, outline, dyEx) {
             jzTextDoc(D, function (d) {
                 d.applyFill = false; d.applyStroke = true; d.strokeColor = jzHex(col); d.strokeWidth = Math.max(1, m.size * 0.012);
             });
-        } else { try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {} }
+        } else jzLinkTextStyle(D, false);
         try { D.moveAfter(prev); } catch (e3) {}
         prev = D;
     }

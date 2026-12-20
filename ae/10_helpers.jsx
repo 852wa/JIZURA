@@ -2,7 +2,7 @@
 var JZLOG = [];
 function jzWarn(m) { if (JZLOG.length < 400) JZLOG.push(m); }
 // number for expression source; negatives are parenthesised so 'a-' + jzN(-2) never becomes the syntax error 'a--2'
-function jzN(x) { var v = Math.round(x * 10000) / 10000; return v < 0 ? '(' + String(v) + ')' : String(v); }
+function jzN(x) { var n = Number(x); if (!isFinite(n)) n = 0; var v = Math.round(n * 10000) / 10000; return v < 0 ? '(' + String(v) + ')' : String(v); }
 
 // ---- fonts: map JIZURA font keys to PostScript names, verify when the API exists
 var JZ_FONT_CANDIDATES = {
@@ -153,6 +153,17 @@ function jzMissingFonts() {
 }
 
 // ---- text layers
+function jzClampTD(td) {
+    td.tracking = Math.round(jzClamp(td.tracking || 0, -1000, 1000));
+    if (td.applyStroke && !(td.strokeWidth >= 0 && isFinite(td.strokeWidth))) td.strokeWidth = 0;
+    if (td.autoLeading === false && !(td.leading >= 0.1 && isFinite(td.leading))) td.leading = Math.max(0.1, (td.fontSize || 36) * 1.2);
+}
+function jzLinkTextStyle(D, keepText) {
+    try {
+        D.property('ADBE Text Properties').property('ADBE Text Document').expression =
+            keepText ? 'try{parent.text.sourceText.style.setText(value.text)}catch(e){value}' : 'try{parent.text.sourceText.style}catch(e){value}';
+    } catch (e) {}
+}
 function jzText(ctx, str, o) {
     var comp = ctx.comp;
     var L = comp.layers.addText(str);
@@ -161,22 +172,29 @@ function jzText(ctx, str, o) {
     var td = src.value;
     try { td.resetCharStyle(); } catch (e1) {}
     try { td.resetParagraphStyle(); } catch (e2) {}
-    td.fontSize = Math.max(1, o.size || 100);
+    var want = Math.max(0.1, isFinite(o.size) && o.size > 0 ? o.size : 100);
+    var ov0 = want > 1296 ? want / 1296 : 1;
+    td.fontSize = want / ov0;
     var f = jzFont(o.font || 'display', ctx.roles);
     try { td.font = f; } catch (e3) { jzWarn('font not set: ' + f); }
     td.applyFill = o.fill !== false;
     if (td.applyFill) td.fillColor = jzHex(o.color || '#ffffff');
-    if (o.stroke) { td.applyStroke = true; td.strokeColor = jzHex(o.strokeColor || o.color || '#ffffff'); td.strokeWidth = o.stroke; try { td.strokeOverFill = !!o.strokeOver; } catch (e4) {} }
+    if (o.stroke) { td.applyStroke = true; td.strokeColor = jzHex(o.strokeColor || o.color || '#ffffff'); td.strokeWidth = o.stroke / ov0; try { td.strokeOverFill = !!o.strokeOver; } catch (e4) {} }
     else td.applyStroke = false;
     td.tracking = Math.round(jzClamp(o.track || 0, -1, 1) * 1000);   // After Effects takes -1000..1000 only
     td.justification = o.align === 'left' ? ParagraphJustification.LEFT_JUSTIFY : (o.align === 'right' ? ParagraphJustification.RIGHT_JUSTIFY : ParagraphJustification.CENTER_JUSTIFY);
-    if (o.leading) { try { td.autoLeading = false; td.leading = o.leading; } catch (e5) {} }
+    if (o.leading) { try { td.autoLeading = false; td.leading = o.leading / ov0; } catch (e5) {} }
+    jzClampTD(td);
     src.setValue(td);
+    var tr = L.property('ADBE Transform Group');
+    if (ov0 > 1) tr.property('ADBE Scale').setValue([ov0 * 100, ov0 * 100]);
     if (o.maxW || o.maxH) jzFit(L, o.maxW || 1e6, o.maxH || 1e6, o.maxSize);
     jzAnchor(L, o.align);
-    var tr = L.property('ADBE Transform Group');
     tr.property('ADBE Position').setValue([o.x, o.y]);
-    if (o.sx || o.sy) tr.property('ADBE Scale').setValue([(o.sx || 1) * 100, (o.sy || 1) * 100]);
+    if (o.sx || o.sy) {
+        var curSc = tr.property('ADBE Scale').value;
+        tr.property('ADBE Scale').setValue([curSc[0] * (o.sx || 1), curSc[1] * (o.sy || 1)]);
+    }
     if (o.rot) tr.property('ADBE Rotate Z').setValue(o.rot);
     if (o.opacity != null) tr.property('ADBE Opacity').setValue(o.opacity * 100);
     try { // per-character anchor for rotation / scale animators
@@ -197,10 +215,24 @@ function jzAnchor(L, align) {
 }
 function jzFit(L, maxW, maxH, maxSize) {
     var r = jzRect(L), src = L.property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-    var k = Math.min(maxW / Math.max(1, r.width), maxH / Math.max(1, r.height));
-    var s = td.fontSize * k;
-    if (maxSize) s = Math.min(s, maxSize);
-    td.fontSize = Math.max(1, s); src.setValue(td);
+    var scProp = L.property('ADBE Transform Group').property('ADBE Scale'), sc0 = scProp.value;
+    var sx0 = Math.abs(sc0[0]) / 100 || 1, sy0 = Math.abs(sc0[1]) / 100 || 1;
+    var rw = Math.max(1, r.width * sx0), rh = Math.max(1, r.height * sy0);
+    var ar = sc0[1] ? sc0[0] / sc0[1] : 1;
+    var eff = td.fontSize * sy0 * Math.min(maxW / rw, maxH / rh);
+    if (maxSize) eff = Math.min(eff, maxSize);
+    if (!isFinite(eff) || eff < 0.1) eff = 0.1;
+    var ov2 = eff > 1296 ? eff / 1296 : 1;
+    var fs2 = jzClamp(eff / ov2, 0.1, 1296);
+    if (td.fontSize > 0) {
+        var ratio = fs2 / td.fontSize;
+        if (td.applyStroke && td.strokeWidth > 0) td.strokeWidth = td.strokeWidth * ratio;
+        if (td.autoLeading === false && td.leading > 0) { try { td.leading = td.leading * ratio; } catch (e0) {} }
+    }
+    td.fontSize = fs2;
+    jzClampTD(td);
+    src.setValue(td);
+    if (ov2 > 1 || Math.abs(Math.abs(sc0[1]) - 100) > 0.001) scProp.setValue([ov2 * 100 * ar, ov2 * 100]);
 }
 function jzSize(L) { var r = jzRect(L); var sc = L.property('ADBE Transform Group').property('ADBE Scale').value; return [r.width * sc[0] / 100, r.height * sc[1] / 100]; }
 function jzFontSize(L) { return L.property('ADBE Text Properties').property('ADBE Text Document').value.fontSize; }
@@ -388,7 +420,24 @@ function jzOnCol(sc, plate) { var c = [sc.fg, sc.bg, sc.ink, '#FFFFFF', '#111111
 // change a text layer's TextDocument in place: jzTextDoc(L, function (td) { td.applyStroke = true; ... })
 function jzTextDoc(L, fn) {
     var src = L.property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-    fn(td); src.setValue(td); return L;
+    fn(td);
+    var fs = td.fontSize;
+    if (!isFinite(fs) || fs < 0.1) fs = 0.1;
+    if (fs > 1296) {
+        var ov = fs / 1296;
+        if (td.autoLeading === false && td.leading > 0) { try { td.leading = td.leading / ov; } catch (e0) {} }
+        if (td.applyStroke && td.strokeWidth > 0) td.strokeWidth = td.strokeWidth / ov;
+        td.fontSize = 1296;
+        try {
+            var scProp = L.property('ADBE Transform Group').property('ADBE Scale'), sc = scProp.value;
+            scProp.setValue([sc[0] * ov, sc[1] * ov]);
+        } catch (e1) {}
+    } else {
+        td.fontSize = fs;
+    }
+    jzClampTD(td);
+    src.setValue(td);
+    return L;
 }
 function jzTextColor(L) { try { var c = L.property('ADBE Text Properties').property('ADBE Text Document').value.fillColor; return jzToHex(c[0] * 255, c[1] * 255, c[2] * 255); } catch (e) { return '#FFFFFF'; } }
 // rectangular layer mask in layer coordinates (for text layers use the source rect: jzRect(L))

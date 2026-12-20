@@ -148,7 +148,7 @@ function axi_twin(K, tag, pre, fac, off, above) {
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), off ? K.HD + (pre || '') + 'var tw_o=' + off + ',tw_q=parent.transform.anchorPoint;[tw_q[0]+tw_o[0],tw_q[1]+tw_o[1]]' : 'parent.transform.anchorPoint');
     jzSetExpr(tr.property('ADBE Opacity'), K.HD + (pre || '') + 'value*(' + fac + ')');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e3) {}
+    jzLinkTextStyle(D, false);
     axi_live(m, D);
     try { D.moveBefore(top); } catch (e4) {}
     return D;

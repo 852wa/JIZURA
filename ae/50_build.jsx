@@ -75,7 +75,9 @@ function jzBuildCutWrapper(plan, ci, folder, opt, W, H, fps) {
         jzXf(nul, 'ADBE Anchor Point').setValue([CW / 2, CH / 2]); jzXf(nul, 'ADBE Position').setValue([CW / 2, CH / 2]);
         for (var q = 0; q < content.length; q++) content[q].parent = nul;
         var ck = jzFallback('cam', c.cam || 'push', 'push');
-        try { JZ_REG.cam[ck].apply({ ctx: ctx, comp: T, nul: nul, content: content, P: c.camP || {}, W: CW, H: CH, u: cu, cut: c, fx: FXV, sc: sc }, c.camP || {}); }
+        var camP = c.camP || {};
+        if (ck !== (c.cam || 'push')) camP = JZ_REG.cam[ck].plan ? JZ_REG.cam[ck].plan(new JzRng(jzHash(c.seed, 37)), st) : {};
+        try { JZ_REG.cam[ck].apply({ ctx: ctx, comp: T, nul: nul, content: content, P: camP, W: CW, H: CH, u: cu, cut: c, fx: FXV, sc: sc }, camP); }
         catch (e4) { jzWarn('cam ' + ck + ': ' + e4.toString() + (e4.line ? ' (line ' + e4.line + ')' : '')); }
         return CL;
     }
@@ -132,12 +134,15 @@ function jzCollectSubComps(rootComp) {
 // Replace only cut ci's wrapper precomp inside an existing JIZURA main comp (fast live iteration from the CEP panel).
 function jzPatchCut(comp, folder, plan, ci, opt) {
     opt = opt || {};
+    try { if (app.project && app.project.expressionEngine === 'extendscript') app.project.expressionEngine = 'javascript-1.0'; } catch (ee) {}
     JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
     var cuts = (plan && plan.cuts) || [];
     if (!comp || !(ci >= 0 && ci < cuts.length)) return { ok: false, reason: 'range' };
     var cut = cuts[ci];
     if (!(cut.end > cut.start)) return { ok: false, reason: 'empty' };
     jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));
+    var validCuts = 0;
+    for (var vi = 0; vi < cuts.length; vi++) if (cuts[vi] && cuts[vi].end > cuts[vi].start) validCuts++;
     var tag = 'JZ_CUT_' + ci + ';', pref = jzPad(ci + 1, 3) + ' ';
     var WL = null, taggedTotal = 0, prefixTotal = 0, i, L, cm, nm;
     for (i = 1; i <= comp.numLayers; i++) {
@@ -158,16 +163,8 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
         }
     }
     var knownCount = taggedTotal > 0 ? taggedTotal : prefixTotal;
-    if (knownCount > 0 && knownCount !== cuts.length) return { ok: false, reason: 'count', compCuts: knownCount, planCuts: cuts.length };
+    if (knownCount > 0 && knownCount !== validCuts) return { ok: false, reason: 'count', compCuts: knownCount, planCuts: validCuts };
     if (!WL) return { ok: false, reason: 'missing' };
-    var oldWc = WL.source;
-    if (!folder) { try { folder = oldWc.parentFolder || null; } catch (ef) { folder = null; } }
-    var oldTree = jzCollectSubComps(oldWc);
-    var built = jzBuildCutWrapper(plan, ci, folder, opt, comp.width, comp.height, comp.frameRate);
-    if (!built) return { ok: false, reason: 'build' };
-    var newWc = built.comp;
-    try { jzTidyTree(newWc); } catch (et) { jzWarn('tidy: ' + et.toString()); }
-
     var ext = 0;
     if (ci + 1 < cuts.length) {
         var nxt = cuts[ci + 1], tk = nxt.trans ? jzFallback('trans', nxt.trans, null) : null;
@@ -176,11 +173,21 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
             ext = jzClamp(nxt.transDur || jzMeta('trans', tk).dur || 0.35, 0.08, nxtDur);
         }
     }
+    var oldWc = WL.source;
+    if (Math.abs(WL.startTime - cut.start) > 0.02 || Math.abs(WL.outPoint - Math.min(WL.startTime + oldWc.duration, cut.end + ext)) > 0.04) {
+        return { ok: false, reason: 'timing' };
+    }
+    if (!folder) { try { folder = oldWc.parentFolder || null; } catch (ef) { folder = null; } }
+    var oldTree = jzCollectSubComps(oldWc);
+    var built = jzBuildCutWrapper(plan, ci, folder, opt, comp.width, comp.height, comp.frameRate);
+    if (!built) return { ok: false, reason: 'build' };
+    var newWc = built.comp;
+
     var newName = (jzPad(ci + 1, 3) + ' ' + (cut.text || '')).substr(0, 24);
     for (i = 1; i <= comp.numLayers; i++) {
         L = comp.layer(i);
         var same = false;
-        try { same = (L.source === oldWc); } catch (es) { same = false; }
+        try { same = !!(L.source && (L.source === oldWc || L.source.id === oldWc.id)); } catch (es) { same = false; }
         if (!same) continue;
         var st0 = L.startTime, ip0 = L.inPoint, op0 = L.outPoint;
         L.replaceSource(newWc, false);
@@ -196,6 +203,20 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
             L.outPoint = Math.min(st0 + newWc.duration, op0);
         }
     }
+    if (!opt.light && plan.events && plan.events.length) {
+        var fx0 = plan.fx || {}, FXV0 = { motion: fx0.motion == null ? 0.7 : fx0.motion, glitch: fx0.glitch == null ? 0.5 : fx0.glitch, decor: fx0.decor == null ? 0.5 : fx0.decor, texture: fx0.texture == null ? 0.6 : fx0.texture, chroma: fx0.chroma == null ? 0.7 : fx0.chroma };
+        var wEntry = { cut: built.cut, layer: WL, comp: newWc, sc: built.sc, stage: built.stage, content: built.content };
+        var fctx0 = { comp: comp, W: comp.width, H: comp.height, u: comp.height / 1080, st: plan.style, fx: FXV0, plan: plan, fps: comp.frameRate, wraps: [wEntry] };
+        var IN_WRAP_FX = { rgbSplit: 1, xrLongShadow: 1, xrCrossFringe: 1 };
+        for (var ei = 0; ei < plan.events.length; ei++) {
+            var ev0 = plan.events[ei], fk0 = jzFallback('fx', ev0.type, null);
+            if (!fk0 || !IN_WRAP_FX[fk0] || !JZ_REG.fx[fk0]) continue;
+            if (ev0.t + Math.max(ev0.dur || 0, 1 / 24) < cut.start - 0.05 || ev0.t > cut.end + 0.05) continue;
+            var eObj = { t: ev0.t, type: fk0, amp: ev0.amp || 1, dur: Math.max(ev0.dur || 0, 1 / 24), seed: jzHash(ev0.t, ev0.type) % 100000, sc: built.sc };
+            try { JZ_REG.fx[fk0].build(fctx0, eObj); } catch (efx) { jzWarn('fx ' + fk0 + ': ' + efx.toString()); }
+        }
+    }
+    try { jzTidyTree(newWc); } catch (et) { jzWarn('tidy: ' + et.toString()); }
     for (i = 0; i < oldTree.length; i++) {
         if (oldTree[i] !== newWc) { try { oldTree[i].remove(); } catch (er) {} }
     }
@@ -206,6 +227,7 @@ function jzPatchCut(comp, folder, plan, ci, opt) {
 function jzBuild(plan, opt) { var job = jzBuildStart(plan, opt); while (!job.finished) job.step(null); return job.comp; }
 function jzBuildStart(plan, opt) {
     opt = opt || {};
+    try { if (app.project && app.project.expressionEngine === 'extendscript') app.project.expressionEngine = 'javascript-1.0'; } catch (ee) {}
     JZLOG = []; JZ_FALLBACKS = 0; JZ_FALLBACK_KEYS = []; JZ_FONT_MISSING = {}; JZ_FONT_NOAPI = false;
     jzSetLang(plan.lang || (typeof jzDetectLang === 'function' ? jzDetectLang(plan) : 'ja'));   // 歌詞の言語 → faces
     var W = opt.width || plan.width || 1920, H = opt.height || plan.height || 1080, fps = plan.fps || 24, D = Math.max(1, plan.duration || 10);
@@ -281,6 +303,7 @@ function jzBuildStart(plan, opt) {
     }
     var evs = plan.events || [], fctx = { comp: comp, W: W, H: H, u: u, st: st, fx: FXV, plan: plan, fps: fps, wraps: wraps };
     var HEAVY_FX = { strobe: 1, rgbSplit: 1, radialChroma: 1, echoFrames: 1, kaleido: 1, perspectiveTilt: 1,
+        kzKnockSmear: 1, kzBulldoze: 1,
         // 追加分2: effects that duplicate the picture or the lyric
         xrQuadCycle: 1, xrAccordion: 1, xrLongShadow: 1, xrWaterMirror: 1, xrSwingEcho: 1, xrBandRepeat: 1, xrNested: 1, xrThumbRow: 1, xrLoupe: 1, xrCrossFringe: 1, xrTapeCrease: 1 };
     function buildEvent(ei) {
@@ -309,9 +332,8 @@ function jzBuildStart(plan, opt) {
         var fv = plan.fadeOut && plan.fadeOut.video > 0 ? Math.min(D, plan.fadeOut.video) : 0;
         if (fv > 0.01) {
             var fo = comp.layers.addSolid(KEY === 'green' ? [0, 1, 0] : [0, 0, 0], 'JZ Fade Out', W, H, 1, D);
-            fo.inPoint = Math.max(0, D - fv); fo.outPoint = D;
-            var fop = jzXf(fo, 'ADBE Opacity');
-            fop.setValueAtTime(Math.max(0, D - fv), 0); fop.setValueAtTime(D, 100);
+            var fv0 = Math.max(0, D - fv); fo.inPoint = fv0; fo.outPoint = D;
+            jzSetExpr(jzXf(fo, 'ADBE Opacity'), 'var u=Math.max(0,Math.min(1,(time-' + jzN(fv0) + ')/' + jzN(fv) + '));u*u*(3-2*u)*100');
         }
 
         // no hidden leftovers anywhere in what was built (track mattes stay: After Effects keeps a matte's own video off)
@@ -324,7 +346,7 @@ function jzBuildStart(plan, opt) {
                 var fa = plan.fadeOut && plan.fadeOut.audio > 0 ? Math.min(D, plan.fadeOut.audio) : 0;
                 if (fa > 0.01) {
                     var alv = au.property('ADBE Audio Group') && au.property('ADBE Audio Group').property('ADBE Audio Levels');
-                    if (alv) { alv.setValueAtTime(Math.max(0, D - fa), [0, 0]); alv.setValueAtTime(D, [-48, -48]); }
+                    if (alv) jzSetExpr(alv, 'var u=Math.max(0,Math.min(1,(' + jzN(D) + '-time)/' + jzN(fa) + ')),db=u<=0.0001?-192:20*Math.log(u)/Math.LN10;[value[0]+db,value[1]+db]');
                 }
             } catch (e8) { jzWarn('audio: ' + e8.toString()); }
         }

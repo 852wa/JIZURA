@@ -103,14 +103,21 @@ const DEFAULTS = {
   'ADBE Vector Zigzag Size': 10, 'ADBE Vector Zigzag Detail': 5, 'ADBE Vector Zigzag Points': 1, 'ADBE Vector RoundCorner Radius': 10, 'ADBE Vector Offset Amount': 0,
   'ADBE Vector Twist Angle': 0, 'ADBE Vector Twist Center': [0, 0], 'ADBE Vector PuckerBloat Amount': 0,
   'ADBE Mask Feather': [0, 0], 'ADBE Mask Opacity': 100, 'ADBE Mask Offset': 0,
+  'ADBE Audio Levels': [0, 0],
 };
 // named groups and the children they may hold (anything else is reported as unknown)
 // effect parameter ranges that differ from the UI (e.g. percentages stored as 0..1) — { matchName: { paramIndex: [min, max] } }
 const EFFECT_RANGES = {
   'ADBE Ramp': { 7: [0, 1] },
+  'ADBE Fill': { 7: [0, 1] },
+  'ADBE Drop Shadow': { 2: [0, 255] },
+  'ADBE Glo2': { 2: [0, 255] },
+  'ADBE Threshold2': { 1: [0, 255] },
+  'ADBE Mosaic': { 1: [1, 4000], 2: [1, 4000] },
 };
 const GROUPS = {
   'ADBE Transform Group': ['ADBE Anchor Point', 'ADBE Position', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Opacity'],
+  'ADBE Audio Group': ['ADBE Audio Levels'],
   'ADBE Text Properties': ['ADBE Text Document', 'ADBE Text Path Options', 'ADBE Text More Options', 'ADBE Text Animators'],
   'ADBE Text Path Options': ['ADBE Text Path', 'ADBE Text Reverse Path', 'ADBE Text Perpendicular To Path', 'ADBE Text Force Align Path', 'ADBE Text First Margin', 'ADBE Text Last Margin'],
   'ADBE Text More Options': ['ADBE Text Anchor Point Option', 'ADBE Text Anchor Point Align', 'ADBE Text Render Order', 'ADBE Text Character Blend Mode'],
@@ -289,11 +296,26 @@ class Prop {
   _check(v) {
     const mn = this.matchName;
     if (v === undefined || v === null) throw new Error(`bad value for ${mn}: ${v}`);
-    if (v instanceof TextDocument) return v;
+    if (v instanceof TextDocument) {
+      if (!(v.fontSize >= 0.1 && v.fontSize <= 1296)) this.problem('TextDocument.fontSize out of AE range 0.1..1296: ' + v.fontSize);
+      if (!(v.tracking >= -1000 && v.tracking <= 1000)) this.problem('TextDocument.tracking out of AE range -1000..1000: ' + v.tracking);
+      if (v.applyStroke && !(v.strokeWidth >= 0 && isFinite(v.strokeWidth))) this.problem('TextDocument.strokeWidth invalid: ' + v.strokeWidth);
+      if (v.autoLeading === false && !(v.leading >= 0.01 && isFinite(v.leading))) this.problem('TextDocument.leading invalid: ' + v.leading);
+      return v;
+    }
     if (v instanceof Shape) {     // values may come from another realm (the ES3 test realm): normalise to plain arrays
-      const n = new Shape(), pts = a => Array.from(a || [], p => Array.from(p));
-      n.vertices = pts(v.vertices); n.inTangents = pts(v.inTangents); n.outTangents = pts(v.outTangents); n.closed = v.closed !== false && v.closed !== 0;
+      const n = new Shape(), pts = (a, label) => Array.from(a || [], (p, idx) => {
+        if (!p || typeof p.length !== 'number' || p.length !== 2) {
+          this.problem(`shape: ${label}[${idx}] is not a 2-element array`);
+          return [0, 0];
+        }
+        const x = +p[0], y = +p[1];
+        if (!isFinite(x) || !isFinite(y)) this.problem(`shape: ${label}[${idx}] has non-finite coordinate: [${p[0]}, ${p[1]}]`);
+        return [x, y];
+      });
+      n.vertices = pts(v.vertices, 'vertices'); n.inTangents = pts(v.inTangents, 'inTangents'); n.outTangents = pts(v.outTangents, 'outTangents'); n.closed = v.closed !== false && v.closed !== 0;
       if (n.inTangents.length && n.inTangents.length !== n.vertices.length) this.problem('shape: inTangents length differs from vertices');
+      if (n.outTangents.length && n.outTangents.length !== n.vertices.length) this.problem('shape: outTangents length differs from vertices');
       return n;
     }
     if (v && typeof v === 'object' && typeof v.length === 'number') v = Array.from(v);
@@ -395,7 +417,10 @@ class Layer extends Prop {
     if (typeof k === 'string') {
       let c = this.children.find(x => x.matchName === k || x.name === k);
       if (c) return wrap(c);
-      const allowed = ['ADBE Transform Group', 'ADBE Effect Parade', 'ADBE Mask Parade', 'ADBE Marker', 'ADBE Time Remapping'].concat(this.kindName === 'Text' ? ['ADBE Text Properties'] : []).concat(this.kindName === 'Shape' ? ['ADBE Root Vectors Group'] : []);
+      const allowed = ['ADBE Transform Group', 'ADBE Effect Parade', 'ADBE Mask Parade', 'ADBE Marker', 'ADBE Time Remapping']
+        .concat(this.kindName === 'Text' ? ['ADBE Text Properties'] : [])
+        .concat(this.kindName === 'Shape' ? ['ADBE Root Vectors Group'] : [])
+        .concat((this.hasAudio || this.kindName === 'AV') ? ['ADBE Audio Group'] : []);
       if (allowed.indexOf(k) < 0) { this.env.stats.unknown.add(this.kindName + ' layer > ' + k); return null; }
       c = new Prop(k, this, this.env); this.children.push(c); return wrap(c);
     }
@@ -542,30 +567,34 @@ class Comp {
     if (this.env._items) { const ii = this.env._items.indexOf(this); if (ii >= 0) this.env._items.splice(ii, 1); }
   }
 }
+class FolderObj {
+  constructor(env, name) {
+    this._env = env; this._name = name; this._dead = false;
+    this.id = env.nextId = (env.nextId || 0) + 1;
+    this.typeName = 'Folder'; this.parentFolder = null;
+  }
+  get name() { if (this._dead) throw new Error('Object is invalid'); return this._name; }
+  set name(v) { if (this._dead) throw new Error('Object is invalid'); this._name = String(v); }
+  remove() {
+    this._dead = true;
+    const items = this._env._items;
+    for (const it of items.slice()) if (it !== this && it.parentFolder === this) {
+      if (typeof it.remove === 'function') it.remove();
+      else { const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); }
+    }
+    const fi = items.indexOf(this); if (fi >= 0) items.splice(fi, 1);
+  }
+}
 function makeEnv(opts) {
   opts = opts || {};
   const env = { stats: makeStats(), comps: [], measureRect: opts.measureRect || null, staticValueAt: opts.staticValueAt || null, refCheck: opts.refCheck !== false };
   const items = [];
   env._items = items;
   const project = {
+    expressionEngine: 'javascript-1.0',
     items: {
       addComp(...a) { const c = new Comp(env, ...a); env.comps.push(c); items.push(c); return c; },
-      addFolder(n) {
-        const f = {
-          _name: n, _dead: false, id: env.nextId = (env.nextId || 0) + 1, typeName: 'Folder', parentFolder: null,
-          get name() { if (this._dead) throw new Error('Object is invalid'); return this._name; },
-          set name(v) { if (this._dead) throw new Error('Object is invalid'); this._name = String(v); },
-          remove() {
-            this._dead = true;
-            for (const it of items.slice()) if (it !== this && it.parentFolder === this) {
-              if (typeof it.remove === 'function') it.remove();
-              else { const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); }
-            }
-            const fi = items.indexOf(this); if (fi >= 0) items.splice(fi, 1);
-          },
-        };
-        items.push(f); return f;
-      },
+      addFolder(n) { const f = new FolderObj(env, n); items.push(f); return f; },
       get length() { return items.length; },
     },
     // test hook (not AE API): an imported audio file
@@ -584,7 +613,7 @@ function makeEnv(opts) {
   const ctx = {
     app, Shape, TextDocument, KeyframeEase, BlendingMode, TrackMatteType, KeyframeInterpolationType, ParagraphJustification, MaskMode, PropertyType,
     alert: (m) => { ctx.__alerts.push(String(m)); }, __alerts: [], $: { writeln() {}, sleep() {} },
-    Panel: class {}, Window: class {}, CompItem: Comp, FolderItem: Object, File: function () {}, Folder: function () {}, ScriptUI: {},
+    Panel: class {}, Window: class {}, CompItem: Comp, FolderItem: FolderObj, File: function () {}, Folder: function () {}, ScriptUI: {},
     JSON, Math, Date, String, Number, Array, Object, RegExp, Error, parseInt, parseFloat, isFinite, isNaN, encodeURIComponent, decodeURIComponent,
   };
   env.ctx = ctx; env.app = app;

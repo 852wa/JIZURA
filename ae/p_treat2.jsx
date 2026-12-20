@@ -257,7 +257,7 @@ function tr2_pattern(ctx, S, kind, hex, s, bx, kk) {
 // tracking (em) for horizontal text / extra leading for vertical text (one glyph per row)
 function tr2_addTrack(td, em, vert) {
     if (vert) { var ld = (td.autoLeading === false && td.leading > 0) ? td.leading : td.fontSize * 1.2; td.autoLeading = false; td.leading = ld + em * td.fontSize; }
-    else td.tracking = Math.round((td.tracking || 0) + em * 1000);
+    else td.tracking = Math.round(jzClamp((td.tracking || 0) + em * 1000, -1000, 1000));
 }
 
 // ================================================================ glow / metal / colour

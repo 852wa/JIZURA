@@ -26,11 +26,19 @@ function la2_ng(list) { for (var i = 0; i < list.length; i++) if (list[i]) jzNoG
 // ---- text with a leading multiple (o.lead, in em) that survives fitting: jzText + refit keeping leading = size * lead
 function la2_refit(L, maxW, maxH, maxSize, lead) {
     var r = jzRect(L), src = L.property('ADBE Text Properties').property('ADBE Text Document'), td = src.value;
-    var s = td.fontSize * Math.min(maxW / Math.max(1, r.width), maxH / Math.max(1, r.height));
+    var scProp = L.property('ADBE Transform Group').property('ADBE Scale'), sc0 = scProp.value;
+    var sx0 = Math.abs(sc0[0]) / 100 || 1, sy0 = Math.abs(sc0[1]) / 100 || 1;
+    var s = td.fontSize * sy0 * Math.min(maxW / Math.max(1, r.width * sx0), maxH / Math.max(1, r.height * sy0));
     if (maxSize) s = Math.min(s, maxSize);
-    td.fontSize = Math.max(1, s);
-    if (lead) { try { td.autoLeading = false; td.leading = td.fontSize * lead; } catch (e) {} }
-    src.setValue(td);
+    if (!isFinite(s) || s < 0.1) s = 0.1;
+    if (Math.abs(sy0 - 1) > 0.0001) {
+        var ar = sc0[1] ? sc0[0] / sc0[1] : 1;
+        scProp.setValue([ar * 100, 100]);
+    }
+    jzTextDoc(L, function (d) {
+        d.fontSize = s;
+        if (lead) { try { d.autoLeading = false; d.leading = d.fontSize * lead; } catch (e) {} }
+    });
 }
 function la2_txt(ctx, str, o) {
     var q = jzCopy(o);

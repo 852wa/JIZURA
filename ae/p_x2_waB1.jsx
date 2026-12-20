@@ -290,7 +290,7 @@ function awzb_twin(K, tag) {
     D.parent = L;
     tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0);
     jzSetExpr(tr.property('ADBE Position'), 'parent.transform.anchorPoint');
-    try { D.property('ADBE Text Properties').property('ADBE Text Document').expression = 'parent.text.sourceText.style'; } catch (e2) {}
+    jzLinkTextStyle(D, false);
     try { if (K.t.OS - 0.05 > D.inPoint) D.inPoint = K.t.OS - 0.05; } catch (e3) {}
     try { D.moveBefore(awzb_top(K)); } catch (e4) {}
     jzNoGhost(D);
