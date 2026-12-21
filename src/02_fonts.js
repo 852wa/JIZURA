@@ -37,12 +37,16 @@ J.GOOGLE_FONTS_URL = 'https://fonts.googleapis.com/css2?family=Dela+Gothic+One&f
 
 /* user fonts (local family names or uploaded files) */
 J.addUserFont = (key, label, family, weight = 400, kind = 'custom') => {
-  J.FONTS[key] = { label, family: `"${family.replace(/"/g, '')}"`, weight, kind, fb: JP_SANS_FB, user: true };
+  J.FONTS[key] = { label, family: `"${family.replace(/["\\]/g, '')}"`, weight, kind, fb: JP_SANS_FB, user: true, local: J.LOCAL_FONT_KEY.test(key) };
   J.glyphs.clear();
 };
 /* only plain keys / family names ever reach the page (project files are untrusted input) */
 J.SAFE_FONT_KEY = /^user_[A-Za-z0-9_-]{1,80}$/;
 J.safeFamily = s => String(s || '').replace(/[^\w\- ]/g, '_').slice(0, 80);
+/* faces installed on the PC, by name: nothing to load, so they never count as missing. The names are often Japanese */
+J.LOCAL_FONT_KEY = /^local_[\p{L}\p{M}\p{N}_-]{1,80}$/u;
+J.safeLocalFamily = s => String(s || '').replace(/[^\p{L}\p{M}\p{N}_\-.+& ]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+J.localFontKey = name => 'local_' + J.safeLocalFamily(name).replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '_').slice(0, 80);
 J.loadFontFile = async (file) => {
   const buf = await file.arrayBuffer();
   const fam = 'UF_' + file.name.replace(/\.[^.]+$/, '').replace(/[^\w]/g, '_').slice(0, 60);
@@ -59,7 +63,7 @@ J.restoreUserFonts = async (list) => {
   const missing = [];
   for (const uf of list || []) {
     const f = J.FONTS[uf.key];
-    if (f && f.loaded) continue;
+    if (f && (f.loaded || f.local)) continue;
     let ok = false;
     try {
       const buf = J.loadFontData ? await J.loadFontData(uf.key) : null;
@@ -71,7 +75,7 @@ J.restoreUserFonts = async (list) => {
   return missing;
 };
 /* uploaded faces the plan draws with but this page does not have */
-J.missingUserFonts = (keys) => (keys || []).filter(k => J.FONTS[k] && J.FONTS[k].user && !J.FONTS[k].loaded).map(k => J.FONTS[k].label);
+J.missingUserFonts = (keys) => (keys || []).filter(k => J.FONTS[k] && J.FONTS[k].user && !J.FONTS[k].local && !J.FONTS[k].loaded).map(k => J.FONTS[k].label);
 
 J.fontCSS = (key, px) => {
   const f = J.faceOf ? J.faceOf(key) : (J.FONTS[key] || J.FONTS.gothic_bold);   // per-language face (02b_lang.js)

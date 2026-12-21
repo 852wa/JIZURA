@@ -107,11 +107,21 @@ J.exportSpan = (plan, range) => {
 /* ---------- LRC (timed lyrics) ----------
    each line gets its start time (typed / tapped > LRC tag > estimate), the lyric row as written (/ * ! | and interlude rows kept).
    With a line range, only those lines, timed from the start of the exported video. */
+/* seconds → [mm:ss.xx], rounded as a whole first (59.997 is [01:00.00], never [00:60.00]) */
+J.lrcStamp = t => { const c = Math.round(Math.max(0, t) * 100), m = Math.floor(c / 6000); return `[${String(m).padStart(2, '0')}:${((c - m * 6000) / 100).toFixed(2).padStart(5, '0')}]`; };
+/* [offset:±ms] of an LRC file: + shows the lyrics earlier. Applied to the time tags once, when the file is loaded */
+J.applyLrcOffset = text => {
+  const RX = /^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/im, m = String(text).match(RX), d = m ? +m[1] / 1000 : 0;
+  if (!m) return String(text);
+  const rows = String(text).replace(RX, '').split('\n');
+  return rows.map(r => r.replace(/^\s*(?:\[\d+:\d+(?:[.:]\d+)?\])+/, tags => tags.trim().replace(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g,
+    (_, mm, ss) => J.lrcStamp(+mm * 60 + parseFloat(ss.replace(':', '.')) - d)))).join('\n');
+};
 J.lrcText = (project, lines, range) => {
   const parsed = J.parseLyrics(project.lyrics);
   const tm = J.computeTiming(project, parsed, null);
   const rows = String(project.lyrics || '').replace(/\r/g, '').split('\n');
-  const stamp = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return `[${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}]`; };
+  const stamp = J.lrcStamp;
   const clean = r => String(r || '').trim().replace(/^(\[\d+:\d+(?:[.:]\d+)?\])+/, '').trim();
   const out = [];
   const ti = project.title || parsed.meta.ti, ar = project.artist || parsed.meta.ar;
@@ -133,7 +143,7 @@ J.lrcText = (project, lines, range) => {
 J.isSubtitleText = text => /(?:^|\n)\s*(?:\d+:)?\d+:\d+[.,]\d+\s*-->\s*(?:\d+:)?\d+:\d+[.,]\d+/.test(String(text || ''));
 J.srtToLyrics = (text, gap = 1) => {
   const sec = s => { const m = s.match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + parseFloat('0.' + m[4]) : NaN; };
-  const stamp = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return `[${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}]`; };
+  const stamp = J.lrcStamp;
   const TIME = /^\s*((?:\d+:)?\d+:\d+[.,]\d+)\s*-->\s*((?:\d+:)?\d+:\d+[.,]\d+)/;
   const cues = [];
   let cur = null;

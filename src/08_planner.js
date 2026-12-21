@@ -61,7 +61,7 @@ J.parseLyrics = (raw) => {
     let s = s0; const times = [];
     let m;
     while ((m = s.match(/^\[(\d+):(\d+(?:[.:]\d+)?)\]/))) { times.push(+m[1] * 60 + parseFloat(m[2].replace(':', '.'))); s = s.slice(m[0].length); }
-    s = s.trim();
+    s = s.replace(/<\d+:\d+(?:[.:]\d+)?>/g, '').trim();      // word time tags of enhanced LRC are not lyrics
     // 間奏: [間奏] / [間奏 8] (8 seconds) — also [interlude] [inst] [间奏] [간주]; no lyrics, only background and decorations
     const im = s.match(/^\[\s*(間奏|间奏|interlude|instrumental|inst|간주)(?:\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:s|sec|秒|초)?)?\s*\]$/i);
     if (im) {
@@ -99,6 +99,30 @@ J.parseLyrics = (raw) => {
     lines.forEach(l => { delete l._key; });
   }
   return { lines, meta };
+};
+/* lyric text edited: old line index -> new line index (null: the line is gone). Lines with the same words are matched first;
+   between them the changed lines pair up in order, so rewording a line keeps what was set for it. null = nothing moves */
+J.mapLines = (before, after) => {
+  const key = l => (l.interlude ? '\u0001' : l.text), a = J.parseLyrics(before).lines.map(key), b = J.parseLyrics(after).lines.map(key);
+  const n = a.length, m = b.length, map = new Array(n).fill(null);
+  let p = 0; while (p < n && p < m && a[p] === b[p]) { map[p] = p; p++; }
+  let q = 0; while (q < n - p && q < m - p && a[n - 1 - q] === b[m - 1 - q]) { map[n - 1 - q] = m - 1 - q; q++; }
+  const N = n - p - q, M = m - p - q;
+  if (N && M) {
+    const pair = (i0, i1, j0, j1) => { for (let k = 0; i0 + k < i1 && j0 + k < j1; k++) map[p + i0 + k] = p + j0 + k; };
+    if (N === M || N * M > 4e6) pair(0, N, 0, M);
+    else {
+      const L = Array.from({ length: N + 1 }, () => new Uint16Array(M + 1));      // longest common subsequence of the middle
+      for (let i = N - 1; i >= 0; i--) for (let j = M - 1; j >= 0; j--) L[i][j] = a[p + i] === b[p + j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      let i = 0, j = 0, i0 = 0, j0 = 0;
+      while (i < N && j < M) {
+        if (a[p + i] === b[p + j]) { pair(i0, i, j0, j); map[p + i] = p + j; i++; j++; i0 = i; j0 = j; }
+        else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+      }
+      pair(i0, N, j0, M);
+    }
+  }
+  return n === m && map.every((v, k) => v === k) ? null : map;
 };
 /* the order the lyric lines had before v0.10 (untagged lines last) — used once to move saved per-line settings of old projects */
 J.parseOrderV1 = (raw) => {

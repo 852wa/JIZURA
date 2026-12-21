@@ -466,3 +466,6 @@ button.small.primary { padding: 4px 12px; }
 .drop-hint span { font-size: 12px; opacity: 0.8; }
 .sec-btns { flex-wrap: wrap; justify-content: flex-end; }
 .sec-btns > * { white-space: nowrap; }
+
+/* section headings never break in the middle of a word when their buttons need the width */
+.sec-h h2 { white-space: nowrap; flex: none; }
