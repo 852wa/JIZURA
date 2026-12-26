@@ -136,6 +136,38 @@ J.lrcText = (project, lines, range) => {
   return out.join('\n') + '\n';
 };
 
+/* Text of a lyric file: UTF-8, else Shift_JIS (Japanese) or GBK / GB18030 (simplified Chinese).
+   Most byte strings are valid in both, so the bytes are read both ways and the reading with more everyday characters wins:
+   kana, punctuation and the common kanji / hanzi rows of each code table. A tie stays Shift_JIS. */
+J.guessLyricEncoding = bytes => {
+  // nothing but half-width kana (a run of odd length, or a longer text): Chinese text of that length has other bytes too
+  let run = 0, high = 0, half = true, odd = false;
+  for (const c of bytes) {
+    if (c >= 0x80) { run++; high++; if (c < 0xA1 || c > 0xDF) half = false; }
+    else { if (run % 2) odd = true; run = 0; }
+  }
+  if (half && (odd || run % 2 || high >= 24)) return 'shift_jis';
+  let sj = 0, gb = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const a = bytes[i];
+    if (a < 0x81 || (a >= 0xA0 && a <= 0xDF) || a > 0xFC) continue;   // ASCII, half-width kana
+    const b = bytes[++i];
+    if ((a === 0x82 && b >= 0x9F && b <= 0xF1) || (a === 0x83 && b >= 0x40 && b <= 0x96) || (a === 0x81 && b >= 0x40 && b <= 0xAC) || (a >= 0x88 && a <= 0x97 && b >= 0x40)) sj++;
+  }
+  for (let i = 0; i < bytes.length; i++) {
+    const a = bytes[i];
+    if (a < 0x81 || a === 0xFF) continue;
+    const b = bytes[++i];
+    if (b >= 0x30 && b <= 0x39) { i += 2; continue; }   // GB18030 four-byte character
+    if (b >= 0xA1 && b <= 0xFE && ((a >= 0xA1 && a <= 0xA5) || (a >= 0xB0 && a <= 0xD7))) gb++;
+  }
+  return gb > sj ? 'gb18030' : 'shift_jis';
+};
+J.decodeLyricBytes = buf => {
+  const bytes = new Uint8Array(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch (e) { return new TextDecoder(J.guessLyricEncoding(bytes)).decode(bytes); }
+};
 /* ---------- SRT / WebVTT (subtitles) → timed lyrics ----------
    one subtitle block = one lyric row, tagged with its start time. A block's end time is kept as an interlude row
    when the next block starts `gap` seconds or more later, so the line ends where the singing ends; the last

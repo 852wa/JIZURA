@@ -2357,7 +2357,7 @@ async function openLyricFile(f) {
   if (!f || S.tap || S.exporting) return;
   if (f.size > 2e6) { toast('LRC ファイルが大きすぎます'); return; }
   let text = '';
-  try { const buf = await f.arrayBuffer(); try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e2) { text = new TextDecoder('shift_jis').decode(buf); } }
+  try { text = J.decodeLyricBytes(await f.arrayBuffer()); }
   catch (err) { toast('LRC を読み込めませんでした'); return; }
   if (S.project.lyrics.trim() && !window.confirm('今の歌詞を LRC の内容に置き換えます（行ごとの時刻・指定・書き出す範囲も消えます。「元に戻す」で戻せます）。よろしいですか？')) return;
   // SRT / WebVTT subtitles: each block becomes a timed line, and a pause after a block's end time becomes an interlude

@@ -48,6 +48,10 @@ CASES = [
  ('LRC: word time tags are not lyrics', """async () => J.parseLyrics('[00:01.00]<00:01.00>よあけ <00:01.80>のいろ').lines[0].text === 'よあけ のいろ'"""),
  ('LRC: [offset] moves the times when a file is loaded', """async () => { const S = X.S; window.confirm = () => true; const dt = new DataTransfer(); dt.items.add(new File(['[offset:500]\\n[00:02.00]あ\\n[00:04.00]い'], 'a.lrc'));
     X.$('fileLrc').files = dt.files; X.fire(X.$('fileLrc'), 'change'); await X.wait(300); return Math.abs(S.plan.lines[0].lrc - 1.5) < 1e-6 && Math.abs(S.plan.lines[1].lrc - 3.5) < 1e-6; }"""),
+ ('LRC: a GBK file (Chinese) and a Shift_JIS file (Japanese) are both readable', """async () => { const S = X.S; window.confirm = () => true;
+    const load = async hex => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(hex.match(/../g), h => parseInt(h, 16))], 'a.lrc'));
+      X.$('fileLrc').files = dt.files; X.fire(X.$('fileLrc'), 'change'); await X.wait(300); return S.plan.lines[0].text; };
+    return await load('5b30303a30312e30305dd4c2c1c1b4fab1edced2b5c4d0c4') === '月亮代表我的心' && await load('5b30303a30312e30305d96e996be82af82cc8bf3') === '夜明けの空'; }"""),
  ('project file: unknown values fall back instead of breaking the page', """async () => { const S = X.S; const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ lyrics: 'あ\\nい', style: 'nope', aspect: 'x', fps: 'a', res: null, seed: 'q', title: 5, fx: { motion: 'z' } })], 'a.json'));
     X.$('fileProject').files = dt.files; X.fire(X.$('fileProject'), 'change'); await X.wait(300); const P = S.project;
     return P.lyrics === 'あ\\nい' && !!J.STYLES[P.style] && P.aspect === '16:9' && P.fps === 24 && P.res === 1080 && Number.isInteger(P.seed) && isFinite(P.fx.motion) && S.plan.lines.length === 2; }"""),

@@ -28,6 +28,7 @@ jobs:
           node tools/test_local_reroll.js
           node tools/test_beat_tracking.js
           node tools/check_seed_compat.js
+          python3 tools/test_lyric_encoding.py
       - name: Build and verify After Effects script on emulated AE DOM
         run: |
           node tools/export_ae_data.js
